@@ -7,14 +7,6 @@
   font-display: swap;
 }
 
-/* 英文像素字体 Press Start 2P（Google Fonts，SIL OFL 开源免费） */
-@font-face {
-  font-family: "Press Start 2P";
-  src: url("https://fonts.gstatic.com/s/pressstart2p/v16/e3t4euO8T-267oIAQAu6jDQyK3nVivM.woff2") format("woff2");
-  font-weight: 400;
-  font-display: swap;
-}
-
 :root {
   --ink: #2b1b12;
   --wood-dark: #3a2413;
@@ -178,65 +170,6 @@ body {
   color: #7a5a37;
 }
 
-/* 作业门牌 */
-.board-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 14px;
-}
-
-.quest-card {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-height: 132px;
-  padding: 12px 14px;
-  color: #fff3d0;
-  text-decoration: none;
-  background: linear-gradient(180deg, var(--wood-light), #7b4d26);
-  border: 2px solid var(--wood-dark);
-  box-shadow:
-    inset 2px 2px 0 rgba(255, 228, 170, 0.35),
-    inset -2px -2px 0 rgba(0, 0, 0, 0.28),
-    4px 4px 0 var(--shadow);
-  transition: transform 0.12s steps(2), box-shadow 0.12s steps(2);
-}
-
-.quest-card:hover,
-.quest-card:focus-visible {
-  transform: translate(-2px, -3px);
-  outline: none;
-  box-shadow:
-    inset 2px 2px 0 rgba(255, 228, 170, 0.45),
-    inset -2px -2px 0 rgba(0, 0, 0, 0.28),
-    5px 7px 0 var(--shadow);
-  background: linear-gradient(180deg, #bd8549, #8a5729);
-}
-
-.quest-card__no {
-  font-size: 12px;
-  letter-spacing: 2px;
-  color: var(--gold);
-}
-
-.quest-card__title {
-  font-size: 22px;
-  letter-spacing: 1px;
-  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
-}
-
-.quest-card__desc {
-  font-size: 13px;
-  opacity: 0.86;
-}
-
-.quest-card__go {
-  margin-top: auto;
-  align-self: flex-end;
-  font-size: 13px;
-  color: #ffe9a8;
-}
-
 /* 作业内页 */
 .work-title {
   font-size: clamp(24px, 4.5vw, 38px);
@@ -339,7 +272,7 @@ body {
 
 .hero-title {
   margin: 0;
-  font-family: "Zpix", "Press Start 2P", monospace;
+  font-family: "Zpix", monospace;
   font-weight: 400;
   font-size: clamp(44px, 9vw, 120px);
   letter-spacing: 6px;
@@ -684,8 +617,6 @@ body {
   .masthead { padding-top: 26px; }
   .signboard { padding: 14px 18px 18px; }
   .dialog__body { padding: 16px; }
-  .board-grid { grid-template-columns: 1fr; }
-  .quest-card { min-height: 132px; }
   .home-hero { padding: 30px 14px 80px; }
   .home-nav { left: 50%; right: auto; transform: translateX(-50%); bottom: 36px; gap: 20px; width: 96vw; }
   .nav-key { height: 68px; font-size: 13px; letter-spacing: 1px; }
