@@ -1,137 +1,37 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>我的个人主页</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: "Microsoft Yahei", sans-serif;
-        }
-        body {
-            background-color: #f4f7fa;
-        }
-        /* 顶部导航 */
-        nav {
-            position: fixed;
-            top: 0;
-            width: 100%;
-            background: #2c3e50;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0 24px;
-            height: 65px;
-            z-index: 10;
-        }
-        .logo {
-            color: #fff;
-            font-size: 18px;
-            font-weight: bold;
-        }
-        .nav-links a {
-            color: #ecf0f1;
-            text-decoration: none;
-            margin-left: 18px;
-            font-size: 15px;
-        }
-        .nav-links a:hover {
-            color: #3498db;
-        }
-        .container {
-            max-width: 1000px;
-            margin: 0 auto;
-            padding: 100px 20px 50px;
-        }
-        h1 {
-            font-size: 32px;
-            color: #222;
-            margin-bottom: 8px;
-        }
-        .sub-title {
-            color: #555;
-            margin-bottom: 35px;
-        }
-        h2 {
-            font-size: 24px;
-            color: #2c3e50;
-            margin-bottom: 24px;
-            border-left: 6px solid #3498db;
-            padding-left: 10px;
-        }
-        /* 作业导航卡片 */
-        .card-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 24px;
-        }
-        .card {
-            background: white;
-            border-radius: 14px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-            padding: 28px 24px;
-            transition: 0.3s ease;
-            text-decoration: none;
-            color: inherit;
-            display: block;
-        }
-        .card:hover {
-            transform: translateY(-6px);
-            box-shadow: 0 8px 22px rgba(0,0,0,0.14);
-        }
-        .card h3 {
-            font-size: 20px;
-            color: #2c3e50;
-            margin-bottom: 12px;
-        }
-        .card p {
-            color: #666;
-            line-height: 1.7;
-        }
-        footer {
-            text-align: center;
-            padding: 30px;
-            color: #888;
-            font-size: 14px;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>作业博物馆</title>
+  <meta name="description" content="个人作品集，含简介、作业、实践与图册">
+  <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
-    <!-- 顶部导航（主页内锚点） -->
-    <nav>
-        <div class="logo">我的主页</div>
-        <div class="nav-links">
-            <a href="#home">首页</a>
-            <a href="#work">作业列表</a>
-        </div>
-    </nav>
+<body class="page-home">
+  <img class="video-bg" src="assets/pomegranate-bg.jpg" alt="" aria-hidden="true">
+  <div class="scene" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="sparkles" aria-hidden="true"></div>
 
-    <div class="container" id="home">
-        <h1>欢迎来到我的个人主页</h1>
-        <div class="sub-title">这里汇总了我的人工智能概论课程作业</div>
-
-        <section id="work">
-            <h2>课程作业</h2>
-            <div class="card-grid">
-                <!-- 第一次作业：点击跳转到 agent-homework.html -->
-                <a href="agent-homework.html" class="card">
-                    <h3>一.AI Agent 使用记录</h3>
-                    <p>记录日常使用的Work Buddy的使用场景与实际体验效果。</p>
-                </a>
-
-                <a href="MLP-homework.html" class="card">
-                    <h3>二.MLP</h3>
-                    <p>MLP学习参数的实现和可视化</p>
-                </a>
-            </div>
-        </section>
+  <main class="home-hero">
+    <div class="hero-center">
+      <h1 class="hero-title">作业博物馆</h1>
+      <p class="hero-sub">记录作业，见证过程，珍藏美好</p>
     </div>
 
-    <footer>
-        <p>部署于 GitHub Pages</p>
-    </footer>
+    <nav class="home-nav" aria-label="主导航">
+      <a class="nav-key" href="about.html">简介</a>
+      <a class="nav-key nav-key--main" href="assignments.html">作业</a>
+      <a class="nav-key" href="practice.html">实践</a>
+      <a class="nav-key" href="gallery.html">图册</a>
+    </nav>
+  </main>
+
+  <footer class="hud">
+    <span>[TIP] 点击下方门牌开始浏览</span>
+  </footer>
+
+  <script src="assets/main.js"></script>
 </body>
 </html>
+
