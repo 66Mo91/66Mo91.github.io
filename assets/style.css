@@ -1,4 +1,4 @@
-/* ===== 像素风作业作品集 · 样式表 ===== */
+/* ===== 作业作品集 · 样式表 ===== */
 
 @font-face {
   font-family: "Zpix";
@@ -58,7 +58,7 @@ body {
   z-index: -2;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   object-position: center;
   pointer-events: none;
   image-rendering: pixelated;
