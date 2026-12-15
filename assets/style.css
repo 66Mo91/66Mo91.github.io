@@ -67,30 +67,6 @@ body {
     rgba(10, 18, 14, 0.16) 100%);
 }
 
-.sparkles {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.sparkle {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  background: #ffe9a8;
-  box-shadow: 0 0 8px 2px rgba(255, 215, 106, 0.75);
-  opacity: 0;
-  animation: firefly 4s ease-in-out infinite;
-}
-
-@keyframes firefly {
-  0%, 100% { opacity: 0; transform: translate(0, 0); }
-  35%      { opacity: 0.9; transform: translate(6px, -10px); }
-  65%      { opacity: 0.45; transform: translate(-4px, -18px); }
-}
-
 /* 顶部木牌 */
 .masthead {
   position: relative;
