@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges">
+  <rect width="64" height="64" fill="#dbe6e4"/>
+  <rect x="0" y="52" width="64" height="12" fill="#c3d4d0"/>
+  <!-- 肩膀 -->
+  <rect x="12" y="44" width="40" height="20" fill="#5d8f7a"/>
+  <rect x="18" y="44" width="28" height="6" fill="#7bb199"/>
+  <!-- 脖子 -->
+  <rect x="28" y="38" width="8" height="8" fill="#e8bd94"/>
+  <!-- 脸 -->
+  <rect x="20" y="16" width="24" height="24" fill="#f2caa2"/>
+  <rect x="20" y="16" width="24" height="4" fill="#e8bd94"/>
+  <!-- 头发 -->
+  <rect x="18" y="10" width="28" height="10" fill="#3b2d24"/>
+  <rect x="16" y="14" width="4" height="14" fill="#3b2d24"/>
+  <rect x="44" y="14" width="4" height="14" fill="#3b2d24"/>
+  <!-- 眼睛 -->
+  <rect x="26" y="26" width="4" height="4" fill="#3b2d24"/>
+  <rect x="36" y="26" width="4" height="4" fill="#3b2d24"/>
+  <!-- 嘴 -->
+  <rect x="29" y="34" width="6" height="2" fill="#b06b52"/>
+</svg>
