@@ -1,0 +1,16 @@
+# 开发/测试产物（不随仓库发布）
+_work/
+node_modules/
+package.json
+package-lock.json
+
+# WorkBuddy 本地会话记忆
+.workbuddy/
+
+# OS / 编辑器
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.log
