@@ -40,8 +40,6 @@ body {
   inset: 0;
   z-index: -3;
   background: url("pomegranate-bg.jpg") center / cover no-repeat;
-  filter: blur(18px) brightness(0.9);
-  transform: scale(1.1);
 }
 
 .video-bg {
@@ -614,3 +612,8 @@ body {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .video-bg { display: none; }
 }
+
+/* 背景性能优化：关掉被主图盖住、仍在加载的层 */
+.page-home .scene,
+.page-about .scene,
+.page-about .vignette { display: none; }
