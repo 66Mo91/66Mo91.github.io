@@ -1,0 +1,15 @@
+/* 自托管字体（子集化，仅包含本页用到的字形） */
+@font-face{
+  font-family:"Noto Serif SC";
+  font-style:normal;
+  font-weight:200 900;
+  font-display:swap;
+  src:url("../fonts/noto-serif-sc-var.woff2") format("woff2");
+}
+@font-face{
+  font-family:"JetBrains Mono";
+  font-style:normal;
+  font-weight:400 600;
+  font-display:swap;
+  src:url("../fonts/jetbrains-mono-400.woff2") format("woff2");
+}
