@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重绘画室</title>
+<meta name="description" content="上传一张内容图与一张风格图，在浏览器本地用色彩统计迁移、方向场与多尺度曲率笔触，一笔一笔把画面重新画出来——不是滤镜叠加。">
+<meta name="theme-color" content="#eef4ef">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230e2a25'/%3E%3Cpath d='M16 44c10-2 18-10 24-24 3 10-1 24-14 28 6 1 12 0 18-3' fill='none' stroke='%23f6f2e8' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+<script defer src="js/assets.js"></script>
+<script defer src="js/engine.js"></script>
+<script defer src="js/app.js"></script>
+</head>
+<body>
+
+<!-- 图标 -->
+<svg class="svg-defs" aria-hidden="true" focusable="false">
+  <symbol id="i-brush" viewBox="0 0 24 24"><path d="M14.5 4.5 19.5 9.5"/><path d="M16.8 2.2a2.2 2.2 0 0 1 3.1 3.1L10.6 14.6l-4 1 1-4L16.8 2.2Z"/><path d="M7 15.5c-2.3.4-3.5 2.2-4 5 2.9.2 5.2-.9 5.9-3.4"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M20 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 4v15"/><path d="m6 13 6 6 6-6"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 20V5"/><path d="m6 11 6-6 6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3.5 1 4.6 2.8l2 3.4c1.1 1.8 2.6 2.8 4.6 2.8H20"/><path d="M3 17h3.5c1.4 0 2.5-.4 3.4-1.2"/><path d="M13.2 8.2c.9-.8 2-1.2 3.5-1.2H20"/><path d="m17 4 3 3-3 3"/><path d="m17 13.5 3 2.5-3 3"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="8.6" cy="8.6" r="1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="15.4" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.6" r="1" fill="currentColor" stroke="none"/><circle cx="8.6" cy="15.4" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12 8 5.2Z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 18.5h16"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/><circle cx="12" cy="15.3" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.2"/><circle cx="12" cy="7.9" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 6.8"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3 2"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3v3.5M14.5 3v3.5M9.5 17.5V21M14.5 17.5V21M3 9.5h3.5M3 14.5h3.5M17.5 9.5H21M17.5 14.5H21"/></symbol>
+  <symbol id="i-cols" viewBox="0 0 24 24"><path d="M9 8 5 12l4 4"/><path d="m15 8 4 4-4 4"/><path d="M12 4v16"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.8a8.2 8.2 0 1 0 0 16.4c1.4 0 2-.9 2-1.8 0-1.3-1-1.7-1-2.8 0-1.2.9-1.8 2.2-1.8h1.6a4 4 0 0 0 3.9-4C20.7 6.4 16.8 3.8 12 3.8Z"/><circle cx="8" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.6" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9.6" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><circle cx="9" cy="10" r="1.5"/><path d="m4.5 17 4.6-4.2 3.4 3 2.7-2.4 4.3 3.8"/></symbol>
+  <symbol id="i-drag" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m9.5 5.5 2.5-2.5 2.5 2.5M9.5 18.5l2.5 2.5 2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5"/></symbol>
+</svg>
+
+<a class="skip-link" href="#studio">跳到重绘工作台</a>
+
+<header class="site-head" id="top">
+  <div class="wrap head-in">
+    <div class="head-left">
+      <a class="brand" href="#top" aria-label="重绘画室 · 回到顶部">
+        <span class="brand-seal" aria-hidden="true">画</span>
+        <span class="brand-txt"><strong>重绘画室</strong><small>STYLE TRANSFER LAB</small></span>
+      </a>
+      <a class="home-nav" href="index.html" rel="home"><svg class="ico" aria-hidden="true"><use href="#i-arrow-left"/></svg><span>返回主页</span></a>
+    </div>
+    <nav class="nav" aria-label="页面导航">
+      <a href="#studio"><i>01</i>工作台</a>
+      <a href="#eval"><i>02</i>评估</a>
+      <a href="#how"><i>03</i>原理</a>
+      <a href="#styles"><i>04</i>风格</a>
+    </nav>
+    <a class="head-cta" href="#studio"><svg class="ico"><use href="#i-brush"/></svg><span>开始重绘</span></a>
+  </div>
+</header>
+
+<main>
+
+<!-- ============ HERO ============ -->
+<section class="hero wrap" aria-labelledby="heroTitle">
+  <div class="hero-copy">
+    <div class="eyebrow reveal"><span class="eyebrow-no">24</span><span>AIGC 风格迁移 · 互动专题</span></div>
+    <h1 id="heroTitle" class="reveal">内容决定<em>画什么</em>，<br>风格决定<span class="brush-word">怎么画<svg class="swash" viewBox="0 0 300 26" preserveAspectRatio="none" aria-hidden="true"><path d="M4 17C58 5 148 3 214 9c28 2.6 54 6.4 82 0-30 15-92 14-148 11C98 17 46 18 4 17Z"/></svg></span>。</h1>
+    <p class="lead reveal">上传一张内容图，再上传一张风格图。这里不做滤镜叠加——算法先读懂构图，再借来它的颜色、笔触与下笔习惯，<strong>从一张调色底稿开始，一笔一笔把画面重新画出来。</strong></p>
+    <div class="hero-cta reveal">
+      <a class="btn btn-primary btn-lg" href="#studio"><span>上传图片，开始重绘</span><svg class="ico"><use href="#i-arrow-down"/></svg></a>
+      <a class="btn btn-ghost btn-lg" href="#how"><span>看它到底怎么画</span><svg class="ico"><use href="#i-arrow-right"/></svg></a>
+    </div>
+    <ul class="hero-meta reveal">
+      <li><svg class="ico"><use href="#i-cpu"/></svg>纯浏览器本地计算</li>
+      <li><svg class="ico"><use href="#i-clock"/></svg>约 3–5 秒 / 幅</li>
+      <li><svg class="ico"><use href="#i-lock"/></svg>图片不上传服务器</li>
+    </ul>
+  </div>
+
+  <div class="hero-board reveal" aria-label="示例画作：河畔小城，以星夜的笔法重绘">
+    <figure class="board-card">
+      <div class="board-top">
+        <span class="mono">PLATE 01 · 实时笔触渲染</span>
+        <span class="board-status" id="heroStatus"><i></i><b>研墨中</b></span>
+      </div>
+      <div class="board-canvas">
+        <canvas id="heroCanvas" width="860" height="573" role="img" aria-label="河畔小城以梵高星夜的配色与笔触重绘的结果"></canvas>
+      </div>
+      <figcaption class="board-cap">
+        <span>《河畔小城》</span><b>×</b><span>《星夜》</span>
+        <svg class="ico"><use href="#i-arrow-right"/></svg>
+        <em>算法重绘</em>
+      </figcaption>
+    </figure>
+    <figure class="peek peek-style">
+      <img id="heroStyleThumb" alt="风格图：梵高《星夜》" width="152" height="120">
+      <figcaption><span>风格图 · 怎么画</span><b>星夜 · 1889</b></figcaption>
+    </figure>
+    <figure class="peek peek-content">
+      <img id="heroContentThumb" alt="内容图：河畔小城" width="164" height="110">
+      <figcaption><span>内容图 · 画什么</span><b>河畔小城</b></figcaption>
+    </figure>
+    <span class="board-stamp mono" aria-hidden="true">非叠加<br>REPAINT</span>
+  </div>
+</section>
+
+<div class="keywords" aria-label="本页用到的算法步骤">
+  <div class="wrap keywords-in">
+    <span><i>01</i>色彩统计迁移</span>
+    <span><i>02</i>结构张量方向场</span>
+    <span><i>03</i>多尺度曲率笔触</span>
+    <span><i>04</i>风格色板靠拢</span>
+    <span><i>05</i>极色点睛</span>
+    <span class="kw-note mono">NO FILTER · NO OVERLAY</span>
+  </div>
+</div>
+
+<!-- ============ STUDIO ============ -->
+<section class="studio" id="studio" aria-labelledby="studioTitle">
+  <div class="wrap">
+    <header class="sec-head">
+      <div class="sec-head-l">
+        <div class="eyebrow"><span class="eyebrow-no">01</span><span>重绘工作台</span><span class="en mono">WORKBENCH</span></div>
+        <h2 id="studioTitle">把照片，交给另一种笔法</h2>
+      </div>
+      <p class="sec-lead">左边选内容图与风格图，调好笔触与风格浓度，右边会当场“画”给你看。完成后拖动中线对比原图，或点开过程切片，看看每一层笔触是怎么落下的。</p>
+    </header>
+
+    <div class="bench">
+      <!-- 左：控制面板 -->
+      <aside class="panel" aria-label="重绘设置">
+        <div class="panel-block">
+          <div class="block-head"><h3><i>01</i>内容图<small>画什么</small></h3><span class="mono">CONTENT</span></div>
+
+          <div class="slot slot-content" id="contentSlot" role="button" tabindex="0" aria-label="上传内容图：点击选择，或把图片拖到这里">
+            <input type="file" id="contentInput" accept="image/*" hidden>
+            <div class="slot-thumb">
+              <img id="contentThumb" alt="" draggable="false">
+              <span class="slot-thumb-ico"><svg class="ico"><use href="#i-upload"/></svg></span>
+            </div>
+            <div class="slot-info">
+              <div class="slot-title"><span class="dot dot-indigo"></span>决定构图、形体与明暗</div>
+              <div class="slot-file mono" id="contentFile">点击上传 / 拖入图片</div>
+              <div class="slot-hint" id="contentHint">—</div>
+            </div>
+            <span class="slot-change">更换</span>
+            <span class="slot-drop">松手，换成这张内容图</span>
+          </div>
+
+          <div class="presets" id="contentPresets" role="group" aria-label="内容图示例"><span class="presets-label mono">示例</span></div>
+        </div>
+
+        <div class="panel-block">
+          <div class="block-head"><h3><i>02</i>风格图<small>怎么画</small></h3><span class="mono">STYLE</span></div>
+
+          <div class="slot slot-style" id="styleSlot" role="button" tabindex="0" aria-label="上传风格图：点击选择，或把图片拖到这里">
+            <input type="file" id="styleInput" accept="image/*" hidden>
+            <div class="slot-thumb">
+              <img id="styleThumb" alt="" draggable="false">
+              <span class="slot-thumb-ico"><svg class="ico"><use href="#i-upload"/></svg></span>
+            </div>
+            <div class="slot-info">
+              <div class="slot-title"><span class="dot dot-amber"></span>决定色彩、笔触与气质</div>
+              <div class="slot-file mono" id="styleFile">点击上传 / 拖入图片</div>
+              <div class="slot-hint" id="styleHint">—</div>
+            </div>
+            <span class="slot-change">更换</span>
+            <span class="slot-drop">松手，换成这张风格图</span>
+          </div>
+
+          <div class="presets" id="stylePresets" role="group" aria-label="风格图示例"><span class="presets-label mono">名画</span></div>
+        </div>
+
+        <div class="panel-sep" aria-hidden="true"></div>
+
+        <div class="panel-block">
+          <div class="block-head"><h3><i>03</i>调一调笔法</h3><span class="mono">BRUSH</span></div>
+
+          <div class="control">
+            <div class="control-top"><label for="brushRange">笔触大小</label><output id="brushOut" for="brushRange">1.00×</output></div>
+            <input type="range" id="brushRange" class="range" min="0.75" max="1.4" step="0.05" value="1" aria-describedby="brushHelp">
+            <div class="control-ends"><span>细腻</span><span>粗犷</span></div>
+            <p class="sr-only" id="brushHelp">调整每一层笔触的直径，越小细节越多，越大笔势越豪放。</p>
+          </div>
+
+          <div class="control">
+            <div class="control-top"><label for="strengthRange">风格浓度</label><output id="strengthOut" for="strengthRange">88%</output></div>
+            <input type="range" id="strengthRange" class="range" min="0.35" max="1" step="0.01" value="0.88" aria-describedby="strengthHelp">
+            <div class="control-ends"><span>留点原色</span><span>色彩与纹理都借</span></div>
+            <p class="sr-only" id="strengthHelp">越高，画面越靠拢风格图的色彩统计与色板；天空、水面等平坦区还会更多借入风格图打碎后的纹理，比如《星夜》的旋涡短笔，但不会把风格图的主体原样搬进来。</p>
+          </div>
+
+          <div class="control">
+            <div class="control-top"><label for="layersRange">刻画层次</label><output id="layersOut" for="layersRange">3 层</output></div>
+            <input type="range" id="layersRange" class="range" min="2" max="4" step="1" value="3" aria-describedby="layersHelp">
+            <div class="control-ends"><span>2 层 · 快</span><span>4 层 · 细</span></div>
+            <p class="sr-only" id="layersHelp">增加笔触层数，后一层只在前一层没画准的地方补笔。</p>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary btn-run" id="runBtn" type="button">
+            <svg class="ico"><use href="#i-brush"/></svg><span id="runBtnText">开始重绘</span>
+          </button>
+          <button class="icon-btn" id="shuffleBtn" type="button" title="换一套示例：内容图 × 风格图" aria-label="换一套示例">
+            <svg class="ico"><use href="#i-shuffle"/></svg>
+          </button>
+          <button class="icon-btn" id="reseedBtn" type="button" title="换一种下笔顺序" aria-label="换一种下笔顺序">
+            <svg class="ico"><use href="#i-dice"/></svg>
+          </button>
+        </div>
+        <p class="privacy"><svg class="ico"><use href="#i-lock"/></svg>全部在浏览器本地完成，上传的图片不会离开这台设备。</p>
+        <div class="panel-tip"><b>想更像油画？</b>把笔触大小拉到 1.15× 以上；<b>想让天空更像参考画？</b>把风格浓度提到 95%——越高，越会把风格图里的旋涡、浪纹打碎成纹理借进天空和水面，但不会搬来它的主体。松手后自动重画。</div>
+      </aside>
+
+      <!-- 右：画布与指标 -->
+      <div class="stage" aria-label="重绘画布与结果">
+        <div class="stage-top">
+          <div class="stage-state"><span class="state-dot" id="stateDot"></span><span id="stateLabel">准备画布</span></div>
+          <span class="mono stage-meta" id="stageMeta">CANVAS 01 · 860 × 573</span>
+        </div>
+
+        <div class="sheet">
+          <div class="canvas-shell" id="canvasShell">
+            <canvas id="paintCanvas" width="860" height="573" aria-label="算法重绘结果"></canvas>
+            <div class="compare-layer" id="compareLayer" aria-hidden="true">
+              <canvas id="contentCanvas" width="860" height="573"></canvas>
+            </div>
+            <div class="compare-line" id="compareLine" aria-hidden="true">
+              <span class="compare-grip"><svg class="ico"><use href="#i-cols"/></svg></span>
+            </div>
+            <span class="tag tag-a" id="tagContent">内容原图</span>
+            <span class="tag tag-b" id="tagResult">算法重绘</span>
+            <div class="empty-veil" id="emptyVeil"><span class="veil-ink">研墨中…</span></div>
+          </div>
+        </div>
+
+        <div class="stage-bar">
+          <div class="progress-wrap">
+            <div class="progress"><i id="progressFill"></i></div>
+            <div class="progress-info">
+              <span id="progressLabel">等待开始</span>
+              <span class="mono" id="progressPct">0%</span>
+            </div>
+          </div>
+          <div class="stage-btns">
+            <button class="btn btn-small" id="replayBtn" type="button" disabled><svg class="ico"><use href="#i-play"/></svg><span>重播笔触</span></button>
+            <button class="btn btn-small" id="downloadBtn" type="button" disabled><svg class="ico"><use href="#i-download"/></svg><span>下载 PNG</span></button>
+          </div>
+        </div>
+
+        <div class="metrics" aria-label="本页实测指标">
+          <div class="metric">
+            <div class="metric-top"><span class="metric-name">内容保留</span><span class="metric-val" id="mStruct">—</span></div>
+            <div class="meter"><i id="mStructBar"></i></div>
+            <p class="metric-note">MS-SSIM 多尺度结构相似度（0–1）：重绘图与原内容图比，越高越保形。</p>
+          </div>
+          <div class="metric">
+            <div class="metric-top"><span class="metric-name">风格接近</span><span class="metric-val" id="mStyle">—</span></div>
+            <div class="meter meter-amber"><i id="mStyleBar"></i></div>
+            <p class="metric-note">配色重合与 Gram 纹理相似的平均：重绘图与风格图比，越高越像。</p>
+          </div>
+          <div class="metric metric-plain">
+            <span class="metric-name">笔触总数</span>
+            <span class="metric-big" id="mStrokes">—</span>
+            <p class="metric-note" id="mLayers">铺色 · 塑形 · 点睛</p>
+          </div>
+          <div class="metric metric-plain">
+            <span class="metric-name">重绘用时</span>
+            <span class="metric-big" id="mTime">—</span>
+            <p class="metric-note" id="mSize">含分析、迁移与落笔</p>
+          </div>
+        </div>
+        <p class="metric-disclaimer"><svg class="ico"><use href="#i-info"/></svg>这两个分数是浏览器对着刚画好的这张图现算的，不是论文数值；算法说明见「02 评估」。</p>
+
+        <div class="process">
+          <div class="process-head">
+            <span class="mono">绘制过程 · PROCESS</span>
+            <span class="process-hint">点击任一阶段，放大回看</span>
+          </div>
+          <div class="process-track" id="processTrack" role="group" aria-label="绘制阶段"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ EVAL ============ -->
+<section class="eval" id="eval" aria-labelledby="evalTitle">
+  <div class="wrap">
+    <header class="sec-head">
+      <div class="sec-head-l">
+        <div class="eyebrow"><span class="eyebrow-no">02</span><span>如何评价这幅画</span><span class="en mono">EVALUATION</span></div>
+        <h2 id="evalTitle"><span class="nw">像不像内容、</span><span class="nw">像不像风格，</span><br>要分开量</h2>
+      </div>
+      <p class="sec-lead">同一张内容图配不同画风，作品既要保住原场景，也要接近参考风格；一个分数往往说明不了两者是否兼得。所以这里把“内容”和“风格”分开量——每一项都对着刚画好的这张现算。</p>
+    </header>
+
+    <!-- 本页实测：对当前结果现算 -->
+    <article class="live-eval reveal" id="liveEval" aria-labelledby="liveTitle">
+      <div class="live-head">
+        <div>
+          <div class="mono live-kicker">本页实测 · LIVE MEASUREMENT</div>
+          <h3 id="liveTitle">你刚画的这幅，拿了多少分</h3>
+        </div>
+        <span class="live-badge mono" id="liveBadge" role="status">等待重绘</span>
+      </div>
+      <p class="live-desc">每次重绘完成，浏览器都会拿<b>刚画好的结果</b>，分别和内容图、风格图做一次统计比较。下面每个数字都是这次现算的——改笔触、风格浓度或刻画层次后，会自动更新。</p>
+      <div class="live-body">
+        <div class="live-trip">
+          <figure>
+            <span class="trip-frame"><img id="liveContentImg" alt="当前内容图缩略图"><i class="trip-badge mono">内容</i></span>
+            <figcaption>画什么</figcaption>
+          </figure>
+          <span class="live-op" aria-hidden="true">×</span>
+          <figure>
+            <span class="trip-frame"><img id="liveStyleImg" alt="当前风格图缩略图"><i class="trip-badge mono">风格</i></span>
+            <figcaption>怎么画</figcaption>
+          </figure>
+          <span class="live-op live-op-arrow" aria-hidden="true">→</span>
+          <figure class="trip-out">
+            <span class="trip-frame">
+              <img id="liveResultImg" alt="当前重绘结果缩略图">
+              <span class="trip-wait" id="liveResultWait">待重绘</span>
+            </span>
+            <figcaption>算法重绘 · 被评的这张</figcaption>
+          </figure>
+        </div>
+        <div class="live-scores">
+          <div class="lscore">
+            <div class="lscore-top"><span class="lscore-name">内容保留<small class="mono">MS-SSIM</small></span><b class="lscore-val" id="liveContent">—</b></div>
+            <div class="lscore-bar"><i id="liveContentBar"></i></div>
+            <p class="lscore-note">内容图 vs 重绘图 · 5 个尺度的结构相似度（0–1）· 越高越保形</p>
+          </div>
+          <div class="lscore lscore-amber">
+            <div class="lscore-top"><span class="lscore-name">风格接近<small class="mono">STYLE FIT</small></span><b class="lscore-val" id="liveStyle">—</b></div>
+            <div class="lscore-bar"><i id="liveStyleBar"></i></div>
+            <p class="lscore-note">风格图 vs 重绘图 · 配色重合 <span id="liveChroma">—</span> 与 Gram 纹理相似 <span id="liveGram">—</span> 各占一半</p>
+          </div>
+          <div class="lscore lscore-teal">
+            <div class="lscore-top"><span class="lscore-name">综合<small class="mono">OVERALL</small></span><b class="lscore-val" id="liveOverall">—</b></div>
+            <div class="lscore-bar"><i id="liveOverallBar"></i></div>
+            <p class="lscore-note">内容保留 × 风格接近 的几何平均（0–100）· 哪一项偏弱都会把总分拉下来</p>
+          </div>
+          <p class="live-verdict" id="liveVerdict" role="status"><svg class="ico"><use href="#i-brush"/></svg><span id="liveVerdictText">在工作台点「开始重绘」，这里会显示当前这幅画的实测结果。</span></p>
+        </div>
+      </div>
+      <p class="live-foot"><svg class="ico"><use href="#i-info"/></svg><span><b>为什么不算 LPIPS / FID / ArtFID：</b>这三把尺子要靠预训练神经网络（AlexNet / VGG / Inception）的权重，FID 还需要成批生成图与参考集做分布比较，纯离线网页装不下。这里改用不依赖训练、但问的是同一类问题的统计方法——<b>是本地近似，不能和论文数值直接比大小</b>。</span></p>
+    </article>
+
+    <div class="local-note reveal">
+      <div class="local-note-ico"><svg class="ico"><use href="#i-palette"/></svg></div>
+      <div>
+        <h3>“本页实测”这三个数字，到底怎么算的？</h3>
+        <p><b>内容保留</b>是重绘图与原内容图的 MS-SSIM（5 个尺度的结构相似度）；<b>风格接近</b>是<b>配色重合</b>（LAB 色相–彩度直方图交集）与 <b>Gram 纹理相似</b>（LAB + 亮度梯度 6 通道的多尺度 Gram 统计）的平均；<b>综合</b>取两者的几何平均。三项都只依赖当前这几张图，在浏览器里现算；<b>没有用预训练神经网络，和论文里的 LPIPS / FID / ArtFID 不是同一套计算，不能直接比大小</b>。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOW ============ -->
+<section class="how" id="how" aria-labelledby="howTitle">
+  <div class="wrap">
+    <header class="sec-head">
+      <div class="sec-head-l">
+        <div class="eyebrow"><span class="eyebrow-no">03</span><span>它是怎么画的</span><span class="en mono">HOW IT WORKS</span></div>
+        <h2 id="howTitle">四步，从一张照片到一幅画</h2>
+      </div>
+      <p class="sec-lead">不用下载模型，也不把风格图贴在画面上。下面四张图来自工作台同款算法的实时演算：结构、色彩、笔触，各管一件事。</p>
+    </header>
+
+    <div class="steps">
+      <article class="step reveal">
+        <figure class="step-visual step-visual-dark">
+          <img id="demoField" alt="内容图上的方向场：短线沿着建筑与街道的边缘生长" loading="lazy">
+          <figcaption class="mono">方向场 · 短线顺着结构走</figcaption>
+        </figure>
+        <div class="step-body">
+          <div class="step-no mono">STEP 01</div>
+          <h3>读内容，找到每一处的走向</h3>
+          <p>把内容图转到 CIELAB，用结构张量读出边缘的方向与强度：屋顶往哪斜、河岸往哪弯。到了平坦的天空，内容没有明确结构，就改借风格图的笔触走向。</p>
+          <div class="step-tags"><span>结构张量</span><span>方向场</span><span>相干性</span></div>
+        </div>
+      </article>
+
+      <article class="step reveal">
+        <figure class="step-visual step-visual-palette" id="demoPaletteVis">
+          <img id="demoStyleImg" alt="风格图《神奈川冲浪里》" loading="lazy">
+          <div class="palette-strip" id="demoPalette" aria-label="从风格图提取的八色色板"></div>
+          <figcaption class="mono">风格色板 · k-means 八色</figcaption>
+        </figure>
+        <div class="step-body">
+          <div class="step-no mono">STEP 02</div>
+          <h3>借风格：配色、笔向，还有打碎的纹理</h3>
+          <p>先用风格图的均值与方差做 Reinhard 色彩迁移，再用 k-means 提出八色色板，把颜色向它拉近。天空、水面这类平坦区还会借来风格图的中频起伏（《星夜》的旋涡、浪花的卷纹）：<b>拆成小块、随机镜像、羽化拼进底稿</b>——只借纹理，不搬构图与主体，那一整道浪或你上传的人像、徽标不会被原样画进来。有明确结构处仍听内容图。</p>
+          <div class="step-tags"><span>Reinhard 迁移</span><span>k-means 色板</span><span>碎纹理借入 · 不搬主体</span></div>
+        </div>
+      </article>
+
+      <article class="step reveal">
+        <figure class="step-visual">
+          <img id="demoPaint" alt="铺色阶段的画面：大笔触沿着方向场铺开" loading="lazy">
+          <figcaption class="mono">铺色阶段 · 大笔触落满画布</figcaption>
+        </figure>
+        <div class="step-body">
+          <div class="step-no mono">STEP 03</div>
+          <h3>落笔：从大笔到小笔层层生长</h3>
+          <p>每一笔从种子点出发，沿方向场双向生长成弧线，两端收锋，再带几道鬃毛纹。后一层只在前一层没画准的地方补笔，所以细节不是滤镜算出来的，而是一笔一笔“长”出来的。</p>
+          <div class="step-tags"><span>曲率笔触</span><span>粗细四层</span><span>局部误差补笔</span></div>
+        </div>
+      </article>
+
+      <article class="step reveal">
+        <figure class="step-visual">
+          <img id="demoFinal" alt="收笔后的完整重绘作品" loading="lazy">
+          <figcaption class="mono">收笔 · 极色点睛</figcaption>
+        </figure>
+        <div class="step-body">
+          <div class="step-no mono">STEP 04</div>
+          <h3>收笔点睛，再核对内容与风格</h3>
+          <p>取风格色板里最亮与最暗的极色，在画面明暗的极值处点下短促的高光与暗笔，让画面“亮”起来。最后对刚画好的结果现算一遍：内容保留几分？风格接近几分？</p>
+          <div class="step-tags"><span>极色点睛</span><span>MS-SSIM</span><span>Gram 相似度</span></div>
+        </div>
+      </article>
+    </div>
+
+    <div class="contrast reveal">
+      <div class="contrast-col contrast-no">
+        <div class="contrast-badge"><svg class="ico"><use href="#i-close"/></svg>滤镜叠加</div>
+        <p>把风格图当贴纸盖在内容图上：颜色糊成一层，内容被遮住，构图也跟着走样。</p>
+      </div>
+      <div class="contrast-vs mono" aria-hidden="true">VS</div>
+      <div class="contrast-col contrast-yes">
+        <div class="contrast-badge"><svg class="ico"><use href="#i-check"/></svg>本页的算法重绘</div>
+        <p>风格图只提供<strong>统计量与色板</strong>，画布上的每个像素都来自重新落下的笔触——内容还认得出来，笔法却已经是另一幅画。</p>
+      </div>
+    </div>
+
+    <p class="how-foot">实现思路参考 Hertzmann (1998) 的曲率笔触绘画与 Reinhard 等人 (2001) 的色彩迁移；全程没有下载神经网络模型，也没有把风格图叠在内容图上。想读论文，页脚有清单。</p>
+  </div>
+</section>
+
+<!-- ============ STYLES ============ -->
+<section class="styles-sec" id="styles" aria-labelledby="stylesTitle">
+  <div class="wrap">
+    <header class="sec-head">
+      <div class="sec-head-l">
+        <div class="eyebrow"><span class="eyebrow-no">04</span><span>借来的笔法</span><span class="en mono">STYLE SHELF</span></div>
+        <h2 id="stylesTitle">四幅公版名画，四种下笔的理由</h2>
+      </div>
+      <p class="sec-lead">点一幅画，它会带着自己的色板、笔触走向和用色习惯回到工作台，重画你当前的内容图。也可以上传你自己的风格图。</p>
+    </header>
+
+    <div class="style-grid" id="styleGrid"><!-- 由 app.js 渲染 --></div>
+    <p class="fineprint">画作均为公有领域作品，仅作风格示例；示例照片来自 Unsplash，仅作演示用途。</p>
+  </div>
+</section>
+
+</main>
+
+<!-- ============ FOOTER ============ -->
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-slogan">
+        <div class="eyebrow eyebrow-light"><span class="eyebrow-no">FIN</span><span>把风格借来，把内容留下</span></div>
+        <h2>你的照片，<br>也可以是<br>另一幅名画。</h2>
+        <a class="btn btn-cream" href="#studio"><span>回到工作台</span><svg class="ico"><use href="#i-arrow-up"/></svg></a>
+      </div>
+      <div class="foot-cols">
+        <div class="foot-col">
+          <h3 class="mono">参考与延伸</h3>
+          <ul class="refs">
+            <li><b>Gatys, Ecker &amp; Bethge (2015)</b><span>A Neural Algorithm of Artistic Style. 神经风格迁移的起点。</span></li>
+            <li><b>Johnson, Alahi &amp; Fei-Fei (2016)</b><span>Perceptual Losses for Real-Time Style Transfer. 用前馈网络把风格迁移提速数百倍。</span></li>
+            <li><b>Huang &amp; Belongie (2017)</b><span>Arbitrary Style Transfer with Adaptive Instance Normalization (AdaIN).</span></li>
+            <li><b>Wright &amp; Ommer (2022)</b><span>ArtFID: Quantitative Evaluation of Neural Style Transfer.</span></li>
+            <li><b>Hertzmann (1998)</b><span>Painterly Rendering with Curved Brush Strokes of Multiple Sizes. 本页笔触渲染的灵感来源。</span></li>
+            <li><b>Reinhard et al. (2001)</b><span>Color Transfer between Images. 本页 LAB 色彩统计迁移的依据。</span></li>
+          </ul>
+        </div>
+        <div class="foot-col">
+          <h3 class="mono">本页说明</h3>
+          <ul class="foot-notes">
+            <li><span>算法</span><p>内容结构张量 + LAB 统计迁移 + k-means 色板 + 多尺度曲率笔触 + 极色点睛，全部由纯 JavaScript 在浏览器内完成。</p></li>
+            <li><span>隐私</span><p>你上传的图片只留在当前浏览器标签页里，不会上传到任何服务器。</p></li>
+            <li><span>素材</span><p>内容示例照片来自 Unsplash；风格示例为梵高《星夜》、葛饰北斋《神奈川冲浪里》、莫奈《日出·印象》、蒙克《呐喊》，均为公有领域作品。</p></li>
+            <li><span>说明</span><p>本页评估（内容保留 MS-SSIM、风格接近「配色直方图 + Gram 纹理统计」、综合分）均由浏览器对当前结果现算，没有用预训练神经网络，与论文里的 LPIPS / FID / ArtFID 不是同一套计算。</p></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <div class="brand brand-light">
+        <span class="brand-seal">画</span>
+        <span class="brand-txt"><strong>重绘画室</strong><small>STYLE TRANSFER LAB</small></span>
+      </div>
+      <span class="mono foot-pageno">风格迁移 /AI 绘画大师 · 115–117</span>
+    </div>
+  </div>
+</footer>
+
+<!-- 阶段回看 -->
+<dialog class="lightbox" id="lightbox" aria-labelledby="lbTitle">
+  <div class="lb-inner">
+    <button class="lb-close" id="lbClose" type="button" aria-label="关闭回看"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="lb-media"><img id="lbImg" alt=""></div>
+    <div class="lb-bar">
+      <div class="lb-txt">
+        <span class="mono" id="lbStep">阶段 01 / 04</span>
+        <h3 id="lbTitle">色彩底稿</h3>
+        <p id="lbNote"></p>
+      </div>
+      <div class="lb-nav">
+        <button class="icon-btn" id="lbPrev" type="button" aria-label="上一个阶段"><svg class="ico"><use href="#i-chev-left"/></svg></button>
+        <button class="icon-btn" id="lbNext" type="button" aria-label="下一个阶段"><svg class="ico"><use href="#i-chev-right"/></svg></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+</body>
+</html>
