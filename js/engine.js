@@ -479,6 +479,9 @@
   async function run(params) {
     const contentImg = params.content;
     const styleImg = params.style;
+    const styleImgB = params.styleB || null;          // 混合风格的风格图 B（可选）
+    const styleMix = clamp(params.styleMix == null ? 0.5 : params.styleMix, 0, 1); // 0 = 全用 A，1 = 全用 B
+    const hasBlend = !!styleImgB;
     const canvas = params.canvas;
     const options = params.options || {};
     const onProgress = params.onProgress || function () {};
@@ -523,24 +526,67 @@
     const cData = cctx.getImageData(0, 0, W, H).data;
     await nextFrame(); checkAbort();
 
-    /* ---------- 读取风格图（缩到小图做统计） ---------- */
-    const sw0 = styleImg.naturalWidth || styleImg.width, sh0 = styleImg.naturalHeight || styleImg.height;
-    const sScale = Math.min(1, 210 / Math.max(sw0, sh0));
-    const SW = Math.max(32, Math.round(sw0 * sScale)), SH = Math.max(32, Math.round(sh0 * sScale));
-    const sCanvas = document.createElement('canvas'); sCanvas.width = SW; sCanvas.height = SH;
-    const sctx = sCanvas.getContext('2d', { willReadFrequently: true });
-    sctx.drawImage(styleImg, 0, 0, SW, SH);
-    const sData = sctx.getImageData(0, 0, SW, SH).data;
-
-    /* ---------- LAB 转换 ---------- */
-    const tmp3 = [0, 0, 0];
-    const sLab = new Float32Array(SW * SH * 3);
-    const sLum = new Float32Array(SW * SH);
-    for (let i = 0, p = 0; i < SW * SH; i++, p += 4) {
-      rgbToLab(sData[p], sData[p + 1], sData[p + 2], tmp3);
-      sLab[i * 3] = tmp3[0]; sLab[i * 3 + 1] = tmp3[1]; sLab[i * 3 + 2] = tmp3[2];
-      sLum[i] = tmp3[0];
+    /* ---------- 读取风格图（缩到小图做统计）；混合模式读 A、B 两张 ---------- */
+    function readStyle(img) {
+      const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+      const scale = Math.min(1, 210 / Math.max(w0, h0));
+      const SW = Math.max(32, Math.round(w0 * scale)), SH = Math.max(32, Math.round(h0 * scale));
+      const cv = document.createElement('canvas'); cv.width = SW; cv.height = SH;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(img, 0, 0, SW, SH);
+      const data = cx.getImageData(0, 0, SW, SH).data;
+      const lab = new Float32Array(SW * SH * 3);
+      const lum = new Float32Array(SW * SH);
+      const t3 = [0, 0, 0];
+      for (let i = 0, p = 0; i < SW * SH; i++, p += 4) {
+        rgbToLab(data[p], data[p + 1], data[p + 2], t3);
+        lab[i * 3] = t3[0]; lab[i * 3 + 1] = t3[1]; lab[i * 3 + 2] = t3[2];
+        lum[i] = t3[0];
+      }
+      return { img: img, w0: w0, h0: h0, SW: SW, SH: SH, data: data, lab: lab, lum: lum };
     }
+    // 混合两张风格图的 LAB 均值 / 方差（方差含两组均值差的项，相当于把两批像素并在一起）
+    function blendStats(a, b, t) {
+      const mean = [0, 0, 0], std = [0, 0, 0];
+      for (let c = 0; c < 3; c++) {
+        mean[c] = lerp(a.mean[c], b.mean[c], t);
+        const va = a.std[c] * a.std[c] + (a.mean[c] - mean[c]) * (a.mean[c] - mean[c]);
+        const vb = b.std[c] * b.std[c] + (b.mean[c] - mean[c]) * (b.mean[c] - mean[c]);
+        std[c] = Math.sqrt(Math.max(0, (1 - t) * va + t * vb));
+      }
+      return { mean: mean, std: std };
+    }
+    // 混合两张风格图的色板：都按明度排好序，序号一一对应后线性插值
+    function blendPalette(pa, pb, t) {
+      const cols = [];
+      const tmp = [0, 0, 0];
+      for (let i = 0; i < pa.colors.length; i++) {
+        const a = pa.colors[i], b = pb.colors[Math.min(i, pb.colors.length - 1)];
+        const L = lerp(a.L, b.L, t), aa = lerp(a.a, b.a, t), bb = lerp(a.b, b.b, t);
+        labToRgb(clamp(L, 0, 100), aa, bb, tmp);
+        cols.push({ L: L, a: aa, b: bb, r: tmp[0], g: tmp[1], b8: tmp[2], hex: rgbToHex(tmp[0], tmp[1], tmp[2]) });
+      }
+      cols.sort(function (p, q) { return p.L - q.L; });
+      const lab = new Float32Array(cols.length * 3);
+      for (let i = 0; i < cols.length; i++) { lab[i * 3] = cols[i].L; lab[i * 3 + 1] = cols[i].a; lab[i * 3 + 2] = cols[i].b; }
+      return { lab: lab, colors: cols };
+    }
+
+    const styleA = readStyle(styleImg);
+    const sw0 = styleA.w0, sh0 = styleA.h0;
+    const SW = styleA.SW, SH = styleA.SH;
+    const sData = styleA.data, sLab = styleA.lab, sLum = styleA.lum;
+    let styleB = null, paletteB = null, sStatsB = null, sJB = null;
+    if (hasBlend) {
+      styleB = readStyle(styleImgB);
+      sStatsB = statsOf(styleB.lab, 1);
+      // 用独立的随机序列提取 B 的色板，保证单风格路径的笔触序列不受影响
+      paletteB = extractPalette(styleB.lab, 8, mulberry32((seed ^ 0x5BD1E995) >>> 0));
+      sJB = structureTensor(styleB.lum, styleB.SW, styleB.SH, 1.0, 2.6);
+    }
+
+    /* ---------- LAB 转换（内容图） ---------- */
+    const tmp3 = [0, 0, 0];
     const cLab = new Float32Array(N * 3);
     const cLum = new Float32Array(N);
     for (let i = 0, p = 0; i < N; i++, p += 4) {
@@ -551,21 +597,24 @@
     await nextFrame(); checkAbort();
 
     /* ---------- 统计：风格 / 内容 ---------- */
-    const sStats = statsOf(sLab, 1);
     const cStats = statsOf(cLab, 1);
-    const palette = extractPalette(sLab, 8, rnd);
+    const sStatsA = statsOf(sLab, 1);
+    const paletteA = extractPalette(sLab, 8, rnd);
+    const sStats = hasBlend ? blendStats(sStatsA, sStatsB, styleMix) : sStatsA;
+    const palette = hasBlend ? blendPalette(paletteA, paletteB, styleMix) : paletteA;
     const pLab = palette.lab, pColors = palette.colors, K = pColors.length;
     const ratios = [
       clamp(sStats.std[0] / (cStats.std[0] || 1), 0.62, 1.5),
       clamp(sStats.std[1] / (cStats.std[1] || 1), 0.55, 2.2),
       clamp(sStats.std[2] / (cStats.std[2] || 1), 0.55, 2.2)
     ];
-    const sJ = structureTensor(sLum, SW, SH, 1.0, 2.6);
+    const sJA = structureTensor(sLum, SW, SH, 1.0, 2.6);
+    const sJ = sJA; // 单风格路径沿用
     const cJ = structureTensor(cLum, W, H, 1.1, 3.1);
-    report('analyze', 0.08, { message: '提取风格色板 · 计算方向场', palette: pColors });
+    report('analyze', 0.08, { message: hasBlend ? '混合两幅风格图的色板与笔向' : '提取风格色板 · 计算方向场', palette: pColors });
     await nextFrame(); checkAbort();
 
-    /* ---------- 风格纹理：把风格图的局部起伏拆碎后借进平坦区 ---------- */
+    /* ---------- 风格纹理：把风格图的局部起伏拆碎后借进平坦区（混合时两张按比例叠加） ---------- */
     // 以 cover 方式把风格图铺到画布坐标（不拉伸，居中裁切），取“原图 − 大尺度模糊”的中频残差，
     // 归一化后切成小块、随机平移 + 镜像、羽化拼回。它只注入内容图的平坦区（天空、水面、素墙），
     // 并且只借纹理不搬构图——风格图的主体（一整道浪、人像、建筑、徽标）被拆散后拼不出原形。
@@ -573,20 +622,22 @@
     const patPS = Math.min(1, 200 / Math.max(W, H));
     const PW = Math.max(24, Math.round(W * patPS)), PH = Math.max(24, Math.round(H * patPS));
     const patSigmaLow = clamp(Math.max(W, H) * 0.06 * patPS, 2.2, 12.5);
-    const patSL = new Float32Array(N), patSA = new Float32Array(N), patSB = new Float32Array(N);
-    {
+
+    function makePattern(img, w0, h0, salt) {
+      const outL = new Float32Array(N), outA = new Float32Array(N), outB = new Float32Array(N);
       const pc = document.createElement('canvas'); pc.width = PW; pc.height = PH;
       const pctx = pc.getContext('2d', { willReadFrequently: true });
       pctx.imageSmoothingEnabled = true; pctx.imageSmoothingQuality = 'high';
-      const sc = Math.max(PW / sw0, PH / sh0);
-      const dw = sw0 * sc, dh = sh0 * sc;
-      pctx.drawImage(styleImg, (PW - dw) / 2, (PH - dh) / 2, dw, dh);
+      const sc = Math.max(PW / w0, PH / h0);
+      const dw = w0 * sc, dh = h0 * sc;
+      pctx.drawImage(img, (PW - dw) / 2, (PH - dh) / 2, dw, dh);
       const pd = pctx.getImageData(0, 0, PW, PH).data;
       const pn = PW * PH;
       const pL = new Float32Array(pn), pA = new Float32Array(pn), pB = new Float32Array(pn);
+      const t3 = [0, 0, 0];
       for (let i = 0, p = 0; i < pn; i++, p += 4) {
-        rgbToLab(pd[p], pd[p + 1], pd[p + 2], tmp3);
-        pL[i] = tmp3[0]; pA[i] = tmp3[1]; pB[i] = tmp3[2];
+        rgbToLab(pd[p], pd[p + 1], pd[p + 2], t3);
+        pL[i] = t3[0]; pA[i] = t3[1]; pB[i] = t3[2];
       }
       const pLlow = gaussianBlur(pL, PW, PH, patSigmaLow);
       const pAlow = gaussianBlur(pA, PW, PH, patSigmaLow);
@@ -611,7 +662,7 @@
       /* 去主体：不再按原位置整幅照搬，而是把残差切成小块、随机平移 + 随机镜像后羽化拼回。
        * 这样借到的只是风格图的局部笔触与纹理（《星夜》的旋涡短笔、《神奈川冲浪里》的浪花卷纹），
        * 而它的构图与主体（那一整道浪、上传风格图里的人像/建筑/徽标）被拆散，拼不出原来的形象。 */
-      const rndP = mulberry32((seed ^ 0x9E3779B9) >>> 0);
+      const rndP = mulberry32((seed ^ salt) >>> 0);
       const PATCH = clamp(Math.round(Math.max(PW, PH) * 0.18), 14, 44);
       const STEP = Math.max(4, Math.round(PATCH * 0.5));
       const cL = new Float32Array(pn), cA = new Float32Array(pn), cB = new Float32Array(pn);
@@ -670,10 +721,23 @@
           const x0 = clamp(Math.floor(fx), 0, PW - 1), x1 = Math.min(PW - 1, x0 + 1), tx = clamp(fx - x0, 0, 1);
           const u0 = 1 - tx, u1 = tx;
           const a0 = row0 + x0, a1 = row0 + x1, b0 = row1 + x0, b1 = row1 + x1;
-          patSL[outRow + x] = (cL[a0] * u0 + cL[a1] * u1) * w0 + (cL[b0] * u0 + cL[b1] * u1) * ty;
-          patSA[outRow + x] = (cA[a0] * u0 + cA[a1] * u1) * w0 + (cA[b0] * u0 + cA[b1] * u1) * ty;
-          patSB[outRow + x] = (cB[a0] * u0 + cB[a1] * u1) * w0 + (cB[b0] * u0 + cB[b1] * u1) * ty;
+          outL[outRow + x] = (cL[a0] * u0 + cL[a1] * u1) * w0 + (cL[b0] * u0 + cL[b1] * u1) * ty;
+          outA[outRow + x] = (cA[a0] * u0 + cA[a1] * u1) * w0 + (cA[b0] * u0 + cA[b1] * u1) * ty;
+          outB[outRow + x] = (cB[a0] * u0 + cB[a1] * u1) * w0 + (cB[b0] * u0 + cB[b1] * u1) * ty;
         }
+      }
+      return { L: outL, A: outA, B: outB };
+    }
+
+    const patA = makePattern(styleImg, sw0, sh0, 0x9E3779B9);
+    let patSL = patA.L, patSA = patA.A, patSB = patA.B;
+    if (hasBlend) {
+      const patB = makePattern(styleImgB, styleB.w0, styleB.h0, 0x85EBCA6B);
+      const wa = 1 - styleMix;
+      for (let i = 0; i < N; i++) {
+        patSL[i] = patSL[i] * wa + patB.L[i] * styleMix;
+        patSA[i] = patSA[i] * wa + patB.A[i] * styleMix;
+        patSB[i] = patSB[i] * wa + patB.B[i] * styleMix;
       }
     }
     // 内容平坦度：结构张量迹越小越平（天空/水面 → 接近 1，建筑/枝叶 → 接近 0）
@@ -754,6 +818,21 @@
     // 这样不管上传什么长宽比，借来的笔触走向都会和借来的旋涡/浪纹落在同一处
     const fSc = Math.max(W / sw0, H / sh0);
     const fDw = sw0 * fSc, fDh = sh0 * fSc, fOx = (W - fDw) / 2, fOy = (H - fDh) / 2;
+    // 在 (x,y) 处取某一张风格图的笔触走向（cover 映射到画布，与借来的纹理落在同一处）
+    function styleAngleAt(st, J, x, y) {
+      const sc = Math.max(W / st.w0, H / st.h0);
+      const dw = st.w0 * sc, dh = st.h0 * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
+      const sx = clamp((((x - ox) / dw) * st.SW) | 0, 0, st.SW - 1);
+      const sy = clamp((((y - oy) / dh) * st.SH) | 0, 0, st.SH - 1);
+      const si = sy * st.SW + sx;
+      const sxx = J.xx[si], sxy = J.xy[si], syy = J.yy[si];
+      const st2 = sxx + syy;
+      let coh = 0;
+      if (st2 > 1e-8) coh = Math.sqrt((sxx - syy) * (sxx - syy) + 4 * sxy * sxy) / st2;
+      if (coh > 0.18 && st2 > 1.2) return 0.5 * Math.atan2(2 * sxy, sxx - syy) + PI * 0.5;
+      // 风格图在此处也没有明确笔向：给一点缓慢起伏的“手腕抖动”
+      return Math.sin(x * 0.012 + Math.sin(y * 0.007) * 1.9) * 1.25 + Math.cos(y * 0.013 + x * 0.004) * 0.85;
+    }
     const field = {
       // 在 (x,y) 处返回笔触应遵循的方向（弧度，线方向）
       angle: function (x, y) {
@@ -768,18 +847,25 @@
         // 内容边缘越明确、越强，越听内容的；平坦处借风格图的笔触走向
         const cw = clamp((coh - 0.12) / 0.45, 0, 1) * clamp(tr / (tr + 2.6), 0, 1);
         if (cw > 0.985) return tc;
-        const sx = clamp((((x - fOx) / fDw) * SW) | 0, 0, SW - 1), sy = clamp((((y - fOy) / fDh) * SH) | 0, 0, SH - 1);
-        const si = sy * SW + sx;
-        const sxx = sJ.xx[si], sxy = sJ.xy[si], syy = sJ.yy[si];
-        const st = sxx + syy;
-        let sc = 0;
-        if (st > 1e-8) sc = Math.sqrt((sxx - syy) * (sxx - syy) + 4 * sxy * sxy) / st;
         let ts;
-        if (sc > 0.18 && st > 1.2) {
-          ts = 0.5 * Math.atan2(2 * sxy, sxx - syy) + PI * 0.5;
+        if (hasBlend) {
+          // 两张风格图的笔向用倍角向量按比例混合（方向没有正反，用 2θ 防止 180° 跳变）
+          const ta = styleAngleAt(styleA, sJA, x, y), tb = styleAngleAt(styleB, sJB, x, y);
+          const wa = 1 - styleMix;
+          ts = 0.5 * Math.atan2(wa * Math.sin(2 * ta) + styleMix * Math.sin(2 * tb), wa * Math.cos(2 * ta) + styleMix * Math.cos(2 * tb));
         } else {
-          // 风格图在此处也没有明确笔向：给一点缓慢起伏的“手腕抖动”
-          ts = Math.sin(x * 0.012 + Math.sin(y * 0.007) * 1.9) * 1.25 + Math.cos(y * 0.013 + x * 0.004) * 0.85;
+          const sx = clamp((((x - fOx) / fDw) * SW) | 0, 0, SW - 1), sy = clamp((((y - fOy) / fDh) * SH) | 0, 0, SH - 1);
+          const si = sy * SW + sx;
+          const sxx = sJ.xx[si], sxy = sJ.xy[si], syy = sJ.yy[si];
+          const st = sxx + syy;
+          let sc = 0;
+          if (st > 1e-8) sc = Math.sqrt((sxx - syy) * (sxx - syy) + 4 * sxy * sxy) / st;
+          if (sc > 0.18 && st > 1.2) {
+            ts = 0.5 * Math.atan2(2 * sxy, sxx - syy) + PI * 0.5;
+          } else {
+            // 风格图在此处也没有明确笔向：给一点缓慢起伏的“手腕抖动”
+            ts = Math.sin(x * 0.012 + Math.sin(y * 0.007) * 1.9) * 1.25 + Math.cos(y * 0.013 + x * 0.004) * 0.85;
+          }
         }
         // 用倍角向量混合两个线方向
         const zx = cw * Math.cos(2 * tc) + (1 - cw) * Math.cos(2 * ts);
@@ -1129,11 +1215,6 @@
       for (let i = 0; i < bins.length; i++) out[i] = bins[i] / (total || 1);
       return out;
     }
-    const hs = labHist(sData, 1);
-    const hr = labHist(finalData, 2);
-    let inter = 0;
-    for (let i = 0; i < hs.length; i++) inter += Math.min(hs[i], hr[i]);
-
     // 风格色彩（色相/彩度维度）：a,b 平面 12×12 直方图交集，更贴近“配色像不像”
     function chromaHist(dataRGB, step) {
       const bins = new Uint32Array(12 * 12);
@@ -1149,15 +1230,25 @@
       for (let i = 0; i < bins.length; i++) out[i] = bins[i] / (total || 1);
       return out;
     }
-    const cs = chromaHist(sData, 1), cr = chromaHist(finalData, 2);
-    let chromaInter = 0;
-    for (let i = 0; i < cs.length; i++) chromaInter += Math.min(cs[i], cr[i]);
-
+    const hr = labHist(finalData, 2), cr = chromaHist(finalData, 2);
     // 风格接近：配色重合（色相–彩度直方图）+ Gram 纹理统计相似度，各占一半
-    const styleGram = gramStyleSimilarity(canvas, styleImg);
-    const styleFit = clamp(0.5 * chromaInter + 0.5 * styleGram, 0, 1);
+    function evalStyle(st) {
+      const hs = labHist(st.data, 1), cs = chromaHist(st.data, 1);
+      let colorInter = 0, chromaInter = 0;
+      for (let i = 0; i < hs.length; i++) colorInter += Math.min(hs[i], hr[i]);
+      for (let i = 0; i < cs.length; i++) chromaInter += Math.min(cs[i], cr[i]);
+      const gram = gramStyleSimilarity(canvas, st.img);
+      return { color: colorInter, chroma: chromaInter, gram: gram, fit: clamp(0.5 * chromaInter + 0.5 * gram, 0, 1) };
+    }
+    const fitA = evalStyle(styleA);
+    const fitB = hasBlend ? evalStyle(styleB) : fitA;
+    const wB = hasBlend ? styleMix : 0, wA = hasBlend ? 1 - styleMix : 1;
+    const inter = fitA.color * wA + fitB.color * wB;
+    const chromaInter = fitA.chroma * wA + fitB.chroma * wB;
+    const styleGram = fitA.gram * wA + fitB.gram * wB;
+    const styleFit = clamp(fitA.fit * wA + fitB.fit * wB, 0, 1);
     // 综合：内容 × 风格的几何平均（任一维度明显偏低，综合分都会被拉下来）
-    const overall = Math.sqrt(clamp(contentMsssim, 0, 1) * styleFit);
+    const overall = Math.sqrt(clamp(contentMsssim, 0, 1) * clamp(styleFit, 0, 1));
 
     const elapsed = performance.now() - tStart;
     const metrics = {
@@ -1165,6 +1256,10 @@
       styleGram: styleGram,
       styleFit: styleFit,
       overall: overall,
+      styleFitA: fitA.fit,
+      styleFitB: fitB.fit,
+      styleMix: hasBlend ? styleMix : 0,
+      blended: hasBlend,
       structure: structure,
       structureGrad: structureGrad,
       styleColor: inter,
@@ -1181,6 +1276,10 @@
       canvas: canvas, baseCanvas: baseCanvas,
       layerInfo: layerInfo, stages: stages, metrics: metrics,
       palette: pColors,
+      paletteA: paletteA.colors,
+      paletteB: paletteB ? paletteB.colors : null,
+      blended: hasBlend,
+      styleMix: hasBlend ? styleMix : 0,
       strokes: strokesDone,
       ops: allOps,
       diagnostics: diagnostics

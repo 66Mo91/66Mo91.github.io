@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>重绘画室</title>
+<title>重绘画室 · 把照片交给另一种笔法｜风格迁移互动实验</title>
 <meta name="description" content="上传一张内容图与一张风格图，在浏览器本地用色彩统计迁移、方向场与多尺度曲率笔触，一笔一笔把画面重新画出来——不是滤镜叠加。">
 <meta name="theme-color" content="#eef4ef">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230e2a25'/%3E%3Cpath d='M16 44c10-2 18-10 24-24 3 10-1 24-14 28 6 1 12 0 18-3' fill='none' stroke='%23f6f2e8' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -51,13 +51,14 @@
         <span class="brand-seal" aria-hidden="true">画</span>
         <span class="brand-txt"><strong>重绘画室</strong><small>STYLE TRANSFER LAB</small></span>
       </a>
-      <a class="home-nav" href="assignments.html" rel="home"><svg class="ico" aria-hidden="true"><use href="#i-arrow-left"/></svg><span>返回主页</span></a>
+      <a class="home-nav" href="index.html" rel="home"><svg class="ico" aria-hidden="true"><use href="#i-arrow-left"/></svg><span>返回主页</span></a>
     </div>
     <nav class="nav" aria-label="页面导航">
       <a href="#studio"><i>01</i>工作台</a>
-      <a href="#eval"><i>02</i>评估</a>
-      <a href="#how"><i>03</i>原理</a>
-      <a href="#styles"><i>04</i>风格</a>
+      <a href="#blend"><i>02</i>混合</a>
+      <a href="#eval"><i>03</i>评估</a>
+      <a href="#how"><i>04</i>原理</a>
+      <a href="#styles"><i>05</i>风格</a>
     </nav>
     <a class="head-cta" href="#studio"><svg class="ico"><use href="#i-brush"/></svg><span>开始重绘</span></a>
   </div>
@@ -68,7 +69,7 @@
 <!-- ============ HERO ============ -->
 <section class="hero wrap" aria-labelledby="heroTitle">
   <div class="hero-copy">
-    <div class="eyebrow reveal"><span class="eyebrow-no">24</span><span>AI  风格迁移</span></div>
+    <div class="eyebrow reveal"><span class="eyebrow-no">24</span><span>AIGC 风格迁移 · 互动专题</span></div>
     <h1 id="heroTitle" class="reveal">内容决定<em>画什么</em>，<br>风格决定<span class="brush-word">怎么画<svg class="swash" viewBox="0 0 300 26" preserveAspectRatio="none" aria-hidden="true"><path d="M4 17C58 5 148 3 214 9c28 2.6 54 6.4 82 0-30 15-92 14-148 11C98 17 46 18 4 17Z"/></svg></span>。</h1>
     <p class="lead reveal">上传一张内容图，再上传一张风格图。这里不做滤镜叠加——算法先读懂构图，再借来它的颜色、笔触与下笔习惯，<strong>从一张调色底稿开始，一笔一笔把画面重新画出来。</strong></p>
     <div class="hero-cta reveal">
@@ -276,7 +277,7 @@
             <p class="metric-note" id="mSize">含分析、迁移与落笔</p>
           </div>
         </div>
-        <p class="metric-disclaimer"><svg class="ico"><use href="#i-info"/></svg>这两个分数是浏览器对着刚画好的这张图现算的，不是论文数值；算法说明见「02 评估」。</p>
+        <p class="metric-disclaimer"><svg class="ico"><use href="#i-info"/></svg>这两个分数是浏览器对着刚画好的这张图现算的，不是论文数值；算法说明见「03 评估」。</p>
 
         <div class="process">
           <div class="process-head">
@@ -290,12 +291,206 @@
   </div>
 </section>
 
+<!-- ============ BLEND ============ -->
+<section class="blend-sec" id="blend" aria-labelledby="blendTitle">
+  <div class="wrap">
+    <header class="sec-head">
+      <div class="sec-head-l">
+        <div class="eyebrow"><span class="eyebrow-no">02</span><span>混合风格迁移</span><span class="en mono">STYLE BLEND</span></div>
+        <h2 id="blendTitle"><span class="nw">两幅风格，</span><br><span class="nw">调成第三种笔法</span></h2>
+      </div>
+      <p class="sec-lead">同一张内容图，同时放两幅风格图：A 与 B。拖动比例尺，色调、色板、笔触走向与天空水面的纹理都会按同一个比例重新配比——往左更像 A，往右更像 B，中间是两幅画各借一半的第三种笔法。</p>
+    </header>
+
+    <div class="bench blend-bench">
+      <!-- 左：控制面板 -->
+      <aside class="panel" aria-label="混合风格重绘设置">
+        <div class="panel-block">
+          <div class="block-head"><h3><i>01</i>内容图<small>画什么</small></h3><span class="mono">CONTENT</span></div>
+
+          <div class="slot" id="bContentSlot" role="button" tabindex="0" aria-label="上传混合重绘的内容图：点击选择，或把图片拖到这里">
+            <input type="file" id="bContentInput" accept="image/*" hidden>
+            <div class="slot-thumb">
+              <img id="bContentThumb" alt="" draggable="false">
+              <span class="slot-thumb-ico"><svg class="ico"><use href="#i-upload"/></svg></span>
+            </div>
+            <div class="slot-info">
+              <div class="slot-title"><span class="dot dot-indigo"></span>一张内容图，两种风格一起借</div>
+              <div class="slot-file mono" id="bContentFile">点击上传 / 拖入图片</div>
+              <div class="slot-hint" id="bContentHint">—</div>
+            </div>
+            <span class="slot-change">更换</span>
+            <span class="slot-drop">松手，换成这张内容图</span>
+          </div>
+
+          <div class="presets" id="bContentPresets" role="group" aria-label="混合重绘内容图示例"><span class="presets-label mono">示例</span></div>
+        </div>
+
+        <div class="panel-block">
+          <div class="block-head"><h3><i>02</i>两幅风格图<small>按比例混合</small></h3><span class="mono">STYLE A × B</span></div>
+
+          <div class="slot slot-style" id="bStyleASlot" role="button" tabindex="0" aria-label="上传风格图 A：点击选择，或把图片拖到这里">
+            <input type="file" id="bStyleAInput" accept="image/*" hidden>
+            <div class="slot-thumb">
+              <img id="bStyleAThumb" alt="" draggable="false">
+              <span class="slot-thumb-ico"><svg class="ico"><use href="#i-upload"/></svg></span>
+              <span class="slot-letter slot-letter-a" aria-hidden="true">A</span>
+            </div>
+            <div class="slot-info">
+              <div class="slot-title"><span class="dot dot-amber"></span>风格图 A · 色彩与笔向</div>
+              <div class="slot-file mono" id="bStyleAFile">点击上传 / 拖入图片</div>
+              <div class="slot-hint" id="bStyleAHint">—</div>
+            </div>
+            <span class="slot-change">更换</span>
+            <span class="slot-drop">松手，换成风格 A</span>
+          </div>
+
+          <div class="presets" id="bStyleAPresets" role="group" aria-label="风格 A 示例"><span class="presets-label mono">风格 A</span></div>
+
+          <div class="slot slot-style slot-blend-b" id="bStyleBSlot" role="button" tabindex="0" aria-label="上传风格图 B：点击选择，或把图片拖到这里">
+            <input type="file" id="bStyleBInput" accept="image/*" hidden>
+            <div class="slot-thumb">
+              <img id="bStyleBThumb" alt="" draggable="false">
+              <span class="slot-thumb-ico"><svg class="ico"><use href="#i-upload"/></svg></span>
+              <span class="slot-letter slot-letter-b" aria-hidden="true">B</span>
+            </div>
+            <div class="slot-info">
+              <div class="slot-title"><span class="dot dot-rose"></span>风格图 B · 与 A 按比例混合</div>
+              <div class="slot-file mono" id="bStyleBFile">点击上传 / 拖入图片</div>
+              <div class="slot-hint" id="bStyleBHint">—</div>
+            </div>
+            <span class="slot-change">更换</span>
+            <span class="slot-drop">松手，换成风格 B</span>
+          </div>
+
+          <div class="presets" id="bStyleBPresets" role="group" aria-label="风格 B 示例"><span class="presets-label mono">风格 B</span></div>
+        </div>
+
+        <div class="panel-sep" aria-hidden="true"></div>
+
+        <div class="panel-block">
+          <div class="block-head"><h3><i>03</i>调混合比例</h3><span class="mono">MIX</span></div>
+
+          <div class="control">
+            <div class="control-top"><label for="bMixRange">A ←→ B 混合比例</label><output id="bMixOut" class="blend-output" for="bMixRange"><span class="mx-a">A 50%</span><span class="mx-sep">·</span><span class="mx-b">B 50%</span></output></div>
+            <input type="range" id="bMixRange" class="range range-blend" min="0" max="1" step="0.05" value="0.5" aria-describedby="bMixHelp">
+            <div class="control-ends"><span>0% · 只用 A</span><span>只用 B · 100%</span></div>
+            <p class="sr-only" id="bMixHelp">比例是风格 B 的占比：0% 只用风格 A，100% 只用风格 B，50% 时两幅风格各占一半。颜色、色板、笔触走向与平坦区纹理都按这个比例混合。</p>
+            <div class="ratio-chips" role="group" aria-label="快捷混合比例">
+              <button type="button" class="ratio-chip" data-mix="0.3">A 为主 · 70 : 30</button>
+              <button type="button" class="ratio-chip is-active" data-mix="0.5">五五开 · 50 : 50</button>
+              <button type="button" class="ratio-chip" data-mix="0.7">B 为主 · 30 : 70</button>
+            </div>
+          </div>
+
+          <div class="control">
+            <div class="control-top"><label for="bStrengthRange">风格浓度</label><output id="bStrengthOut" for="bStrengthRange">88%</output></div>
+            <input type="range" id="bStrengthRange" class="range" min="0.45" max="1" step="0.01" value="0.88" aria-describedby="bStrengthHelp">
+            <div class="control-ends"><span>轻一点</span><span>更浓</span></div>
+            <p class="sr-only" id="bStrengthHelp">越高，画面越靠拢混合后的色彩统计与色板，天空、水面也会更多借入混合后的纹理。</p>
+          </div>
+
+          <div class="control">
+            <div class="control-top"><label for="bLayersRange">刻画层次</label><output id="bLayersOut" for="bLayersRange">3 层</output></div>
+            <input type="range" id="bLayersRange" class="range" min="2" max="4" step="1" value="3" aria-describedby="bLayersHelp">
+            <div class="control-ends"><span>2 层 · 快</span><span>4 层 · 细</span></div>
+            <p class="sr-only" id="bLayersHelp">增加笔触层数，后一层只在前一层没画准的地方补笔。</p>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary btn-run" id="bRunBtn" type="button">
+            <svg class="ico"><use href="#i-brush"/></svg><span id="bRunBtnText">按比例重绘</span>
+          </button>
+          <button class="icon-btn" id="bShuffleBtn" type="button" title="换一组：内容图 × 两幅风格图 × 随机比例" aria-label="换一组混合示例">
+            <svg class="ico"><use href="#i-shuffle"/></svg>
+          </button>
+          <button class="icon-btn" id="bReseedBtn" type="button" title="换一种下笔顺序" aria-label="换一种下笔顺序">
+            <svg class="ico"><use href="#i-dice"/></svg>
+          </button>
+        </div>
+        <p class="privacy"><svg class="ico"><use href="#i-lock"/></svg>全部在浏览器本地完成，三张图都不会离开这台设备。</p>
+        <div class="panel-tip"><b>比例控制什么？</b>A 和 B 的颜色统计、色板、笔触走向与天空水面借来的碎纹理，都会按同一比例混合。<b>0%</b> 只像 A，<b>100%</b> 只像 B，<b>50%</b> 两种各借一半。松手后自动重画。</div>
+      </aside>
+
+      <!-- 右：画布与指标 -->
+      <div class="stage" id="bStage" aria-label="混合重绘画布与结果">
+        <div class="stage-top">
+          <div class="stage-state"><span class="state-dot" id="bStateDot"></span><span id="bStateLabel">准备混合画布</span></div>
+          <span class="mono stage-meta" id="bStageMeta">CANVAS 02 · 860 × 573</span>
+        </div>
+
+        <div class="sheet">
+          <div class="canvas-shell" id="bCanvasShell">
+            <canvas id="bPaintCanvas" width="860" height="573" aria-label="混合风格重绘结果"></canvas>
+            <div class="compare-layer" id="bCompareLayer" aria-hidden="true">
+              <canvas id="bContentCanvas" width="860" height="573"></canvas>
+            </div>
+            <div class="compare-line" id="bCompareLine" aria-hidden="true">
+              <span class="compare-grip"><svg class="ico"><use href="#i-cols"/></svg></span>
+            </div>
+            <span class="tag tag-a" id="bTagContent">内容原图</span>
+            <span class="tag tag-b" id="bTagResult">混合重绘</span>
+            <div class="empty-veil" id="bEmptyVeil"><span class="veil-ink">研墨中…</span></div>
+          </div>
+        </div>
+
+        <div class="stage-bar">
+          <div class="progress-wrap">
+            <div class="progress"><i id="bProgressFill"></i></div>
+            <div class="progress-info">
+              <span id="bProgressLabel">等待开始</span>
+              <span class="mono" id="bProgressPct">0%</span>
+            </div>
+          </div>
+          <div class="stage-btns">
+            <button class="btn btn-small" id="bReplayBtn" type="button" disabled><svg class="ico"><use href="#i-play"/></svg><span>重播笔触</span></button>
+            <button class="btn btn-small" id="bDownloadBtn" type="button" disabled><svg class="ico"><use href="#i-download"/></svg><span>下载 PNG</span></button>
+          </div>
+        </div>
+
+        <div class="metrics" aria-label="混合重绘实测指标">
+          <div class="metric">
+            <div class="metric-top"><span class="metric-name">内容保留</span><span class="metric-val" id="bMStruct">—</span></div>
+            <div class="meter"><i id="bMStructBar"></i></div>
+            <p class="metric-note">重绘图与原内容图的 MS-SSIM（0–1），越高越保形。</p>
+          </div>
+          <div class="metric">
+            <div class="metric-top"><span class="metric-name">混合接近</span><span class="metric-val" id="bMStyle">—</span></div>
+            <div class="meter meter-amber"><i id="bMStyleBar"></i></div>
+            <p class="metric-note" id="bMStyleNote">分别对 A、B 算风格接近度，再按混合比例加权。</p>
+          </div>
+          <div class="metric metric-plain">
+            <span class="metric-name">笔触总数</span>
+            <span class="metric-big" id="bMStrokes">—</span>
+            <p class="metric-note" id="bMLayers">铺色 · 塑形 · 点睛</p>
+          </div>
+          <div class="metric metric-plain">
+            <span class="metric-name">重绘用时</span>
+            <span class="metric-big" id="bMTime">—</span>
+            <p class="metric-note" id="bMSize">含两幅风格的分析与混合</p>
+          </div>
+        </div>
+        <p class="metric-disclaimer"><svg class="ico"><use href="#i-info"/></svg>“混合接近”是分别对 A、B 各算一次风格接近，再按混合比例加权；三个分数都由浏览器对这张画现算，不是论文数值。</p>
+
+        <div class="process">
+          <div class="process-head">
+            <span class="mono">混合绘制过程 · BLEND PROCESS</span>
+            <span class="process-hint">点击任一阶段，放大回看</span>
+          </div>
+          <div class="process-track" id="bProcessTrack" role="group" aria-label="混合绘制阶段"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ EVAL ============ -->
 <section class="eval" id="eval" aria-labelledby="evalTitle">
   <div class="wrap">
     <header class="sec-head">
       <div class="sec-head-l">
-        <div class="eyebrow"><span class="eyebrow-no">02</span><span>如何评价这幅画</span><span class="en mono">EVALUATION</span></div>
+        <div class="eyebrow"><span class="eyebrow-no">03</span><span>如何评价这幅画</span><span class="en mono">EVALUATION</span></div>
         <h2 id="evalTitle"><span class="nw">像不像内容、</span><span class="nw">像不像风格，</span><br>要分开量</h2>
       </div>
       <p class="sec-lead">同一张内容图配不同画风，作品既要保住原场景，也要接近参考风格；一个分数往往说明不了两者是否兼得。所以这里把“内容”和“风格”分开量——每一项都对着刚画好的这张现算。</p>
@@ -368,7 +563,7 @@
   <div class="wrap">
     <header class="sec-head">
       <div class="sec-head-l">
-        <div class="eyebrow"><span class="eyebrow-no">03</span><span>它是怎么画的</span><span class="en mono">HOW IT WORKS</span></div>
+        <div class="eyebrow"><span class="eyebrow-no">04</span><span>它是怎么画的</span><span class="en mono">HOW IT WORKS</span></div>
         <h2 id="howTitle">四步，从一张照片到一幅画</h2>
       </div>
       <p class="sec-lead">不用下载模型，也不把风格图贴在画面上。下面四张图来自工作台同款算法的实时演算：结构、色彩、笔触，各管一件事。</p>
@@ -450,7 +645,7 @@
   <div class="wrap">
     <header class="sec-head">
       <div class="sec-head-l">
-        <div class="eyebrow"><span class="eyebrow-no">04</span><span>借来的笔法</span><span class="en mono">STYLE SHELF</span></div>
+        <div class="eyebrow"><span class="eyebrow-no">05</span><span>借来的笔法</span><span class="en mono">STYLE SHELF</span></div>
         <h2 id="stylesTitle">四幅公版名画，四种下笔的理由</h2>
       </div>
       <p class="sec-lead">点一幅画，它会带着自己的色板、笔触走向和用色习惯回到工作台，重画你当前的内容图。也可以上传你自己的风格图。</p>
@@ -500,8 +695,8 @@
         <span class="brand-seal">画</span>
         <span class="brand-txt"><strong>重绘画室</strong><small>STYLE TRANSFER LAB</small></span>
       </div>
-      <span class="mono foot-pageno">AI 风格迁移 / AI 绘画大师 · 115–117</span>
-      <span class="mono foot-copy"> 纯前端互动实验</span>
+      <span class="mono foot-pageno">AIGC 风格迁移 · 24 / AI 绘画大师 · 115–117</span>
+      <span class="mono foot-copy">© 2026 · 纯前端互动实验</span>
     </div>
   </div>
 </footer>

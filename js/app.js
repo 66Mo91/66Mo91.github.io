@@ -36,6 +36,7 @@
     replayId: 0,
     replayAbort: null,
     lbIndex: 0,
+    lbCtx: null,
     howStarted: false
   };
   let runTimer = 0;
@@ -753,8 +754,16 @@
   /* ------------------------------------------------------------------ *
    *  阶段回看
    * ------------------------------------------------------------------ */
-  function openLightbox(i) {
-    const stages = state.stages;
+  function lbSource() {
+    return state.lbCtx || {
+      stages: state.stages,
+      contentLabel: state.content ? state.content.label : '',
+      styleLabel: state.style ? state.style.label : ''
+    };
+  }
+  function openLightbox(i, ctx) {
+    state.lbCtx = ctx || null;
+    const stages = lbSource().stages;
     if (!stages || !stages[i]) return;
     state.lbIndex = clamp(i, 0, stages.length - 1);
     updateLightbox();
@@ -765,18 +774,18 @@
     }
   }
   function updateLightbox() {
-    const stages = state.stages, i = state.lbIndex, s = stages[i];
+    const src = lbSource(), stages = src.stages, i = state.lbIndex, s = stages[i];
     if (!s) return;
     els.lbImg.src = s.src;
-    els.lbImg.alt = s.label + '：' + (state.content ? state.content.label : '') + ' × ' + (state.style ? state.style.label : '');
+    els.lbImg.alt = s.label + '：' + src.contentLabel + ' × ' + src.styleLabel;
     els.lbTitle.textContent = s.label;
-    els.lbNote.textContent = (s.note || '') + ' · ' + (state.content ? state.content.label : '') + ' × ' + (state.style ? state.style.label : '');
+    els.lbNote.textContent = (s.note || '') + ' · ' + src.contentLabel + ' × ' + src.styleLabel;
     els.lbStep.textContent = '阶段 ' + pad2(i + 1) + ' / ' + pad2(stages.length);
     els.lbPrev.disabled = stages.length < 2;
     els.lbNext.disabled = stages.length < 2;
   }
   function stepLightbox(delta) {
-    const n = state.stages.length;
+    const n = lbSource().stages.length;
     if (n < 2) return;
     state.lbIndex = (state.lbIndex + delta + n) % n;
     updateLightbox();
@@ -838,7 +847,7 @@
   function setupNav() {
     if (!('IntersectionObserver' in window)) return;
     const links = $$('.nav a');
-    const ids = ['studio', 'eval', 'how', 'styles'];
+    const ids = ['studio', 'blend', 'eval', 'how', 'styles'];
     const io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         if (en.isIntersecting) {
@@ -912,6 +921,649 @@
   }
 
   /* ------------------------------------------------------------------ *
+   *  02 混合风格迁移：一张内容图 × 两幅风格图 × 一个比例
+   * ------------------------------------------------------------------ */
+  const bstate = {
+    content: null, styleA: null, styleB: null,
+    mix: 0.5, strength: 0.88, layers: 3, seed: 2026024,
+    status: 'idle', runId: 0, abort: null, result: null, ops: null,
+    stages: [], stageCount: -1, progressPct: -1, cmp: 46, dragging: false,
+    replayId: 0, replayAbort: null
+  };
+  const bel = {};
+  let bRunTimer = 0;
+  let bCmpAnim = 0;
+
+  function bSetStatus(status) {
+    bstate.status = status;
+    bel.stage.classList.toggle('is-painting', status === 'painting');
+    bel.stage.classList.toggle('is-done', status === 'done');
+    bel.stage.classList.toggle('is-error', status === 'error');
+  }
+
+  function bSyncGeometry() {
+    if (!bstate.content || !bstate.content.img) return;
+    const d = targetDims(bstate.content.img);
+    bel.shell.style.aspectRatio = d.W + ' / ' + d.H;
+    bel.stageMeta.textContent = 'CANVAS 02 · ' + d.W + ' × ' + d.H;
+    bel.contentCanvas.width = d.W;
+    bel.contentCanvas.height = d.H;
+    const cx = bel.contentCanvas.getContext('2d');
+    cx.imageSmoothingEnabled = true;
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(bstate.content.img, 0, 0, d.W, d.H);
+    bel.emptyVeil.style.backgroundImage = 'linear-gradient(rgba(9,31,27,.58),rgba(9,31,27,.58)), url("' + bstate.content.src + '")';
+  }
+
+  function bSetContent(data) {
+    bstate.content = data;
+    bel.contentThumb.src = data.src;
+    bel.contentThumb.alt = '内容图：' + data.label;
+    bel.contentFile.textContent = data.key ? '示例 · ' + data.label : data.fileName || data.label;
+    bel.contentFile.title = data.fileName || data.label;
+    bel.contentHint.textContent = data.hint || '';
+    bel.contentSlot.classList.remove('is-loading');
+    $$('.preset-btn', bel.contentPresets).forEach(function (b) {
+      b.classList.toggle('active', b.dataset.key === data.key);
+      b.setAttribute('aria-pressed', b.dataset.key === data.key ? 'true' : 'false');
+    });
+    bSyncGeometry();
+  }
+
+  function bSetStyle(which, data) {
+    const box = bel.style[which];
+    bstate[which === 'A' ? 'styleA' : 'styleB'] = data;
+    box.thumb.src = data.src;
+    box.thumb.alt = '风格图 ' + which + '：' + data.label;
+    box.file.textContent = data.key ? '示例 · ' + data.label : data.fileName || data.label;
+    box.file.title = data.fileName || data.label;
+    box.hint.textContent = data.hint || '';
+    box.slot.classList.remove('is-loading');
+    $$('.preset-btn', box.presets).forEach(function (b) {
+      b.classList.toggle('active', b.dataset.key === data.key);
+      b.setAttribute('aria-pressed', b.dataset.key === data.key ? 'true' : 'false');
+    });
+  }
+
+  async function bApplyPresetContent(key) {
+    const item = ASSETS.contents[key];
+    if (!item) return false;
+    try {
+      const img = await loadImage(item.src);
+      bSetContent({ key: key, img: img, label: item.label, src: item.src, hint: item.hint });
+      return true;
+    } catch (e) {
+      toast('示例内容图加载失败，请换一张试试', 'error');
+      return false;
+    }
+  }
+
+  async function bApplyPresetStyle(which, key) {
+    const item = ASSETS.styles[key];
+    if (!item) return false;
+    try {
+      const img = await loadImage(item.src);
+      bSetStyle(which, { key: key, img: img, label: item.label, src: item.src, hint: item.artist + '，' + item.year });
+      return true;
+    } catch (e) {
+      toast('示例风格图加载失败，请换一张试试', 'error');
+      return false;
+    }
+  }
+
+  function bChooseContentPreset(key) {
+    if (bstate.content && bstate.content.key === key) return;
+    bApplyPresetContent(key).then(function (ok) { if (ok) bStartRun('preset-content'); });
+  }
+  function bChooseStylePreset(which, key) {
+    const cur = which === 'A' ? bstate.styleA : bstate.styleB;
+    if (cur && cur.key === key) return;
+    bApplyPresetStyle(which, key).then(function (ok) { if (ok) bStartRun('preset-style-' + which); });
+  }
+
+  function bBuildPresets() {
+    Object.keys(ASSETS.contents).forEach(function (key) {
+      const item = ASSETS.contents[key];
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'preset-btn'; b.dataset.key = key;
+      b.title = item.label + ' · ' + item.hint;
+      b.setAttribute('aria-label', '混合重绘内容图示例：' + item.label);
+      b.setAttribute('aria-pressed', 'false');
+      const im = document.createElement('img');
+      im.src = item.src; im.alt = ''; im.draggable = false;
+      b.appendChild(im);
+      b.addEventListener('click', function () { bChooseContentPreset(key); });
+      bel.contentPresets.appendChild(b);
+    });
+    ['A', 'B'].forEach(function (which) {
+      Object.keys(ASSETS.styles).forEach(function (key) {
+        const item = ASSETS.styles[key];
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'preset-btn'; b.dataset.key = key;
+        b.title = '风格 ' + which + '：' + item.label + ' · ' + item.artist + '，' + item.year;
+        b.setAttribute('aria-label', '风格 ' + which + ' 示例：' + item.label);
+        b.setAttribute('aria-pressed', 'false');
+        const im = document.createElement('img');
+        im.src = item.src; im.alt = ''; im.draggable = false;
+        b.appendChild(im);
+        b.addEventListener('click', function () { bChooseStylePreset(which, key); });
+        bel.style[which].presets.appendChild(b);
+      });
+    });
+  }
+
+  function bHandleFile(which, file) {
+    if (!file) return;
+    const isImageType = /^image\//i.test(file.type || '');
+    const isImageName = /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name || '');
+    if (!isImageType && !isImageName) { toast('请选择图片文件（JPG / PNG / WebP 等）', 'error'); return; }
+    if (file.size > 30 * 1024 * 1024) { toast('图片超过 30MB，请压缩后再试', 'error'); return; }
+    const slot = which === 'content' ? bel.contentSlot : bel.style[which].slot;
+    slot.classList.add('is-loading');
+    const reader = new FileReader();
+    reader.onerror = function () { slot.classList.remove('is-loading'); toast('读取文件失败，请重试', 'error'); };
+    reader.onload = async function () {
+      const src = String(reader.result);
+      try {
+        const img = await decodeFresh(src);
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const rawName = file.name || '上传图片';
+        const nice = rawName.replace(/\.[^.]+$/, '').slice(0, 26) || '上传图片';
+        if (which === 'content') {
+          bSetContent({ key: null, img: img, label: nice, src: src, fileName: rawName, hint: '上传图片 · ' + w + ' × ' + h });
+          toast('混合重绘的内容图已更换，开始重画');
+        } else {
+          bSetStyle(which, { key: null, img: img, label: nice, src: src, fileName: rawName, hint: '上传风格图 · ' + w + ' × ' + h });
+          toast('风格图 ' + which + ' 已更换，按当前比例重画');
+        }
+        bStartRun('upload-' + which);
+      } catch (e) {
+        slot.classList.remove('is-loading');
+        toast('这张图片无法解码，换一张 JPG / PNG / WebP 试试', 'error');
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function bBindSlot(slot, input, which) {
+    slot.addEventListener('click', function (e) {
+      if (e.target === input) return;
+      input.click();
+    });
+    input.addEventListener('click', function (e) { e.stopPropagation(); });
+    slot.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+    input.addEventListener('change', function () {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (f) bHandleFile(which, f);
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      slot.addEventListener(ev, function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.dataTransfer) { try { e.dataTransfer.dropEffect = 'copy'; } catch (_) { /* noop */ } }
+        slot.classList.add('dragover');
+      });
+    });
+    slot.addEventListener('dragleave', function (e) {
+      if (e.relatedTarget && slot.contains(e.relatedTarget)) return;
+      slot.classList.remove('dragover');
+    });
+    slot.addEventListener('drop', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      slot.classList.remove('dragover');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) bHandleFile(which, f); else toast('请拖入一张图片文件', 'error');
+    });
+  }
+
+  function bUpdateMixUI() {
+    const pctA = Math.round((1 - bstate.mix) * 100), pctB = 100 - pctA;
+    bel.mixOut.innerHTML = '<span class="mx-a">A ' + pctA + '%</span><span class="mx-sep">·</span><span class="mx-b">B ' + pctB + '%</span>';
+    bel.mixRange.setAttribute('aria-valuetext', '风格 A ' + pctA + '%，风格 B ' + pctB + '%');
+    bel.chips.forEach(function (c) {
+      const on = Math.abs(+c.dataset.mix - bstate.mix) < 0.001;
+      c.classList.toggle('is-active', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function bScheduleRun() {
+    clearTimeout(bRunTimer);
+    bRunTimer = setTimeout(function () { bStartRun('params'); }, 240);
+  }
+
+  function bSetupControls() {
+    function bindRange(input, out, key, format) {
+      const update = function () {
+        const min = +input.min, max = +input.max, v = +input.value;
+        input.style.setProperty('--fill', (((v - min) / (max - min)) * 100).toFixed(1) + '%');
+        out.textContent = format(v);
+      };
+      input.value = bstate[key];
+      input.addEventListener('input', update);
+      input.addEventListener('change', function () {
+        update();
+        bstate[key] = +input.value;
+        bScheduleRun();
+      });
+      update();
+    }
+    bel.mixRange.addEventListener('input', function () {
+      bstate.mix = clamp(+bel.mixRange.value, 0, 1);
+      bUpdateMixUI();
+    });
+    bel.mixRange.addEventListener('change', function () {
+      bstate.mix = clamp(+bel.mixRange.value, 0, 1);
+      bUpdateMixUI();
+      bScheduleRun();
+    });
+    bel.chips.forEach(function (c) {
+      c.addEventListener('click', function () {
+        bstate.mix = clamp(+c.dataset.mix, 0, 1);
+        bel.mixRange.value = String(bstate.mix);
+        bUpdateMixUI();
+        bStartRun('ratio');
+      });
+    });
+    bindRange(bel.strengthRange, bel.strengthOut, 'strength', function (v) { return Math.round(v * 100) + '%'; });
+    bindRange(bel.layersRange, bel.layersOut, 'layers', function (v) { return Math.round(v) + ' 层'; });
+  }
+
+  function bRenderProcess(stages, live) {
+    if (!stages || !stages.length) {
+      bel.processTrack.innerHTML = '<div class="process-empty">落笔后，这里会出现每一层的切片</div>';
+      return;
+    }
+    const total = 1 + bstate.layers;
+    bel.processTrack.innerHTML = stages.map(function (s, i) {
+      return '<button class="stage-chip' + (live && i === stages.length - 1 ? ' is-loading' : '') + '" type="button" data-i="' + i + '" aria-label="回看阶段 ' + (i + 1) + '：' + esc(s.label) + '">' +
+        '<span class="sc-thumb"><img src="' + s.src + '" alt="" draggable="false"><i class="sc-zoom"><svg class="ico"><use href="#i-expand"/></svg></i></span>' +
+        '<span class="sc-no">阶段 ' + pad2(i + 1) + ' / ' + pad2(Math.max(total, stages.length)) + '</span>' +
+        '<b class="sc-label">' + esc(s.label) + '</b>' +
+        '<span class="sc-note">' + esc(s.note || '') + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function bHandleProgress(p) {
+    const pct = Math.round((p.progress || 0) * 100);
+    if (p.phase === 'analyze') {
+      bel.progressLabel.textContent = p.message || '分析内容与两幅风格';
+    } else if (p.phase === 'base') {
+      bel.shell.classList.add('has-image');
+      bel.stateLabel.textContent = '铺好混合底稿 · 准备落笔';
+      bel.progressLabel.textContent = '混合色彩底稿完成 · 开始落笔';
+    } else if (p.phase === 'pass') {
+      bel.shell.classList.add('has-image');
+      bel.stateLabel.textContent = (p.passDone != null ? '正在落笔 · ' : '准备落笔 · ') + p.passLabel;
+      bel.progressLabel.textContent = p.message || '';
+      if (p.stages && p.stages.length !== bstate.stageCount) {
+        bstate.stageCount = p.stages.length;
+        bRenderProcess(p.stages, true);
+      }
+    } else if (p.phase === 'metrics') {
+      bel.progressLabel.textContent = p.message || '对照内容与两幅风格，现算指标';
+      bel.stateLabel.textContent = '收笔 · 现算内容与混合风格';
+    }
+    if (pct !== bstate.progressPct && pct >= 0 && pct <= 100) {
+      bstate.progressPct = pct;
+      bel.progressFill.style.width = pct + '%';
+      bel.progressPct.textContent = pct + '%';
+    }
+  }
+
+  function bResetForPainting() {
+    cancelAnimationFrame(bCmpAnim);
+    bel.shell.classList.remove('is-done');
+    bel.shell.classList.add('no-compare');
+    bel.shell.classList.remove('has-image');
+    bel.emptyVeil.querySelector('.veil-ink').textContent = '研墨中…';
+    bel.stateLabel.textContent = '分析内容与两幅风格…';
+    bel.progressFill.style.width = '0%';
+    bel.progressPct.textContent = '0%';
+    bel.progressLabel.textContent = '读图 · 分析两幅风格';
+    bstate.progressPct = 0;
+    bel.mStruct.textContent = '—'; bel.mStructBar.style.width = '0%';
+    bel.mStyle.textContent = '—'; bel.mStyleBar.style.width = '0%';
+    bel.mStyleNote.textContent = '分别对 A、B 算风格接近度，再按混合比例加权。';
+    bel.mStrokes.textContent = '—';
+    bel.mTime.textContent = '—';
+    bel.mLayers.textContent = '铺色 · 塑形 · 点睛';
+    bel.mSize.textContent = '含两幅风格的分析与混合';
+    bel.replayBtn.disabled = true;
+    bel.downloadBtn.disabled = true;
+    bel.runBtn.disabled = true;
+    bel.runBtn.classList.add('is-busy');
+    bel.runBtnText.textContent = '正在混合重绘…';
+    bstate.stages = [];
+    bstate.stageCount = -1;
+    bel.processTrack.innerHTML = '<div class="process-empty">落笔后，这里会出现每一层的切片</div>';
+  }
+
+  function bSetCompare(pct) {
+    const v = clamp(pct, 0, 100);
+    bstate.cmp = v;
+    bel.shell.style.setProperty('--cmp', v.toFixed(2) + '%');
+    bel.tagContent.style.opacity = v < 13 ? '0' : '1';
+  }
+  function bRevealCompare() {
+    bel.shell.classList.add('is-done');
+    bel.shell.tabIndex = 0;
+    bel.shell.setAttribute('aria-label', '混合重绘对比画布：左右拖动中线，或按左右方向键比较内容原图与混合重绘结果');
+    cancelAnimationFrame(bCmpAnim);
+    if (reduceMotion) { bSetCompare(46); return; }
+    const from = 100, to = 46, dur = 980, t0 = performance.now();
+    function step(now) {
+      const t = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - t, 3);
+      bSetCompare(from + (to - from) * e);
+      if (t < 1) bCmpAnim = requestAnimationFrame(step);
+    }
+    bCmpAnim = requestAnimationFrame(step);
+  }
+  function bPctFromEvent(e) {
+    const r = bel.shell.getBoundingClientRect();
+    return clamp(((e.clientX - r.left) / r.width) * 100, 0, 100);
+  }
+  function bBindCompare() {
+    bel.shell.addEventListener('pointerdown', function (e) {
+      if (!bel.shell.classList.contains('is-done') || bstate.status !== 'done') return;
+      cancelAnimationFrame(bCmpAnim);
+      bstate.dragging = true;
+      try { bel.shell.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+      bSetCompare(bPctFromEvent(e));
+      e.preventDefault();
+    });
+    bel.shell.addEventListener('pointermove', function (e) {
+      if (!bstate.dragging) return;
+      bSetCompare(bPctFromEvent(e));
+    });
+    ['pointerup', 'pointercancel'].forEach(function (ev) {
+      bel.shell.addEventListener(ev, function (e) {
+        if (!bstate.dragging) return;
+        bstate.dragging = false;
+        try { bel.shell.releasePointerCapture(e.pointerId); } catch (_) { /* noop */ }
+      });
+    });
+    bel.shell.addEventListener('keydown', function (e) {
+      if (!bel.shell.classList.contains('is-done') || bstate.status !== 'done') return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        cancelAnimationFrame(bCmpAnim);
+        bSetCompare(bstate.cmp + (e.key === 'ArrowLeft' ? -4 : 4));
+      }
+    });
+  }
+
+  async function bStartRun(reason) {
+    if (!bstate.content || !bstate.styleA || !bstate.styleB) return;
+    clearTimeout(bRunTimer);
+    if (bstate.abort) bstate.abort.aborted = true;
+    if (bstate.replayAbort) bstate.replayAbort.aborted = true;
+    bstate.replayId++;
+    const runId = ++bstate.runId;
+    const abort = { aborted: false };
+    bstate.abort = abort;
+
+    bResetForPainting();
+    bSetStatus('painting');
+
+    const options = {
+      maxSide: MAX_SIDE,
+      brushScale: 1,
+      strength: bstate.strength,
+      layers: bstate.layers,
+      seed: bstate.seed,
+      frameBudget: reduceMotion ? 2600 : 12,
+      pace: reduceMotion ? 0 : 1
+    };
+
+    try {
+      const res = await window.StyleEngine.run({
+        content: bstate.content.img,
+        style: bstate.styleA.img,
+        styleB: bstate.styleB.img,
+        styleMix: bstate.mix,
+        canvas: bel.paintCanvas,
+        options: options,
+        signal: abort,
+        onProgress: function (p) { if (runId === bstate.runId) bHandleProgress(p); }
+      });
+      if (runId !== bstate.runId) return;
+
+      bstate.result = res;
+      bstate.ops = res.ops;
+      bstate.stages = res.stages;
+
+      bel.shell.classList.add('has-image');
+      bel.shell.classList.remove('no-compare');
+      bSetStatus('done');
+
+      bel.runBtn.disabled = false;
+      bel.runBtn.classList.remove('is-busy');
+      bel.runBtnText.textContent = '按比例重绘';
+      bel.replayBtn.disabled = false;
+      bel.downloadBtn.disabled = false;
+
+      const m = res.metrics;
+      const pctA = Math.round((1 - bstate.mix) * 100), pctB = 100 - pctA;
+      bel.mStruct.textContent = m.contentMsssim.toFixed(2);
+      bel.mStructBar.style.width = Math.round(clamp(m.contentMsssim, 0, 1) * 100) + '%';
+      bel.mStyle.textContent = Math.round(clamp(m.styleFit, 0, 1) * 100) + '%';
+      bel.mStyleBar.style.width = Math.round(clamp(m.styleFit, 0, 1) * 100) + '%';
+      bel.mStyleNote.textContent = 'A 接近 ' + Math.round(clamp(m.styleFitA, 0, 1) * 100) + '% · B 接近 ' + Math.round(clamp(m.styleFitB, 0, 1) * 100) + '%（按 ' + pctA + ' : ' + pctB + ' 加权）';
+      bel.mStrokes.innerHTML = fmt(m.strokes) + '<small>笔</small>';
+      bel.mLayers.textContent = res.layerInfo.map(function (l) { return l.label.slice(-2); }).join(' · ');
+      bel.mTime.innerHTML = (m.elapsedMs / 1000).toFixed(1) + '<small>秒</small>';
+      bel.mSize.textContent = res.W + ' × ' + res.H + ' px · ' + res.layerInfo.length + ' 层';
+
+      bel.progressFill.style.width = '100%';
+      bel.progressPct.textContent = '100%';
+      bstate.progressPct = 100;
+      bel.progressLabel.textContent = '已完成 · 比例 A ' + pctA + ' : B ' + pctB + ' · 共 ' + fmt(m.strokes) + ' 笔';
+      bel.stageMeta.textContent = 'CANVAS 02 · ' + res.W + ' × ' + res.H;
+      bel.stateLabel.textContent = '已完成 · 拖动中线对比原图';
+      bel.shell.classList.remove('no-compare');
+      bRenderProcess(res.stages, false);
+      bRevealCompare();
+      bel.downloadBtn.title = '下载当前混合画布（' + res.W + ' × ' + res.H + ' PNG）';
+    } catch (err) {
+      if (runId !== bstate.runId || (err && err.name === 'AbortError')) return;
+      if (window.console && console.error) console.error('[StyleEngine·blend]', err);
+      bSetStatus('error');
+      bel.runBtn.disabled = false;
+      bel.runBtn.classList.remove('is-busy');
+      bel.runBtnText.textContent = '重新试试';
+      bel.progressLabel.textContent = '这一张没画成，点「重新试试」再画一次';
+      bel.stateLabel.textContent = '绘制中断';
+      bel.progressPct.textContent = '—';
+      toast('混合重绘时出了点问题，请再试一次', 'error');
+    }
+  }
+
+  async function bReplay() {
+    if (!bstate.result || !bstate.ops || bstate.status === 'painting') return;
+    clearTimeout(bRunTimer);
+    if (bstate.abort) bstate.abort.aborted = true;
+    if (bstate.replayAbort) bstate.replayAbort.aborted = true;
+    cancelAnimationFrame(bCmpAnim);
+    const rid = ++bstate.replayId;
+    const abort = { aborted: false };
+    bstate.replayAbort = abort;
+
+    bel.shell.classList.remove('is-done');
+    bel.shell.classList.add('no-compare');
+    bSetStatus('painting');
+    bel.replayBtn.disabled = true;
+    bel.downloadBtn.disabled = true;
+    bel.runBtn.disabled = true;
+    bel.runBtn.classList.add('is-busy');
+    bel.runBtnText.textContent = '正在重播…';
+    bel.stateLabel.textContent = '重播笔触中';
+    bel.progressFill.style.width = '0%';
+    bel.progressPct.textContent = '0%';
+    bstate.progressPct = 0;
+    bel.progressLabel.textContent = '从混合底稿开始重播每一笔';
+
+    const ctx = bel.paintCanvas.getContext('2d');
+    ctx.drawImage(bstate.result.baseCanvas, 0, 0);
+    try {
+      await window.StyleEngine.drawOps(ctx, bstate.ops, {
+        signal: abort,
+        frameBudget: reduceMotion ? 2600 : 12,
+        durationMs: reduceMotion ? 0 : clamp(bstate.ops.length / 2.75, 1100, 3200),
+        onProgress: function (done, total) {
+          if (rid !== bstate.replayId) return;
+          const pct = Math.round((done / total) * 100);
+          if (pct !== bstate.progressPct) {
+            bstate.progressPct = pct;
+            bel.progressFill.style.width = pct + '%';
+            bel.progressPct.textContent = pct + '%';
+          }
+          bel.progressLabel.textContent = '重播笔触 · ' + fmt(done) + ' / ' + fmt(total) + ' 笔';
+        }
+      });
+      if (rid !== bstate.replayId) return;
+      bFinishReplay();
+    } catch (err) {
+      if (rid !== bstate.replayId || (err && err.name === 'AbortError')) return;
+      bFinishReplay();
+    }
+  }
+
+  function bFinishReplay() {
+    bSetStatus('done');
+    bel.runBtn.disabled = false;
+    bel.runBtn.classList.remove('is-busy');
+    bel.runBtnText.textContent = '按比例重绘';
+    bel.replayBtn.disabled = false;
+    bel.downloadBtn.disabled = false;
+    bel.progressFill.style.width = '100%';
+    bel.progressPct.textContent = '100%';
+    bstate.progressPct = 100;
+    const pctA = Math.round((1 - bstate.mix) * 100), pctB = 100 - pctA;
+    bel.progressLabel.textContent = '已完成 · 比例 A ' + pctA + ' : B ' + pctB + ' · 共 ' + fmt(bstate.result.metrics.strokes) + ' 笔';
+    bel.stateLabel.textContent = '已完成 · 拖动中线对比原图';
+    bel.shell.classList.remove('no-compare');
+    bRevealCompare();
+  }
+
+  function bDownload() {
+    if (!bstate.result) return;
+    const c = document.createElement('canvas');
+    c.width = bel.paintCanvas.width; c.height = bel.paintCanvas.height;
+    c.getContext('2d').drawImage(bel.paintCanvas, 0, 0);
+    const pctA = Math.round((1 - bstate.mix) * 100), pctB = 100 - pctA;
+    const name = '混合重绘_' + (bstate.content.label || '内容').slice(0, 14) +
+      '_A-' + (bstate.styleA.label || 'A').slice(0, 12) + pctA +
+      '_B-' + (bstate.styleB.label || 'B').slice(0, 12) + pctB + '.png';
+    c.toBlob(function (blob) {
+      if (!blob) { toast('导出失败，请再试一次', 'error'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+      toast('已导出混合重绘 PNG · ' + c.width + ' × ' + c.height);
+    }, 'image/png');
+  }
+
+  async function bShufflePair() {
+    const cks = Object.keys(ASSETS.contents), sks = Object.keys(ASSETS.styles);
+    if (!cks.length || sks.length < 2) return;
+    let ck, guard = 0;
+    do { ck = cks[Math.floor(Math.random() * cks.length)]; } while (cks.length > 1 && bstate.content && ck === bstate.content.key && ++guard < 20);
+    const ak = sks[Math.floor(Math.random() * sks.length)];
+    let bk; do { bk = sks[Math.floor(Math.random() * sks.length)]; } while (bk === ak);
+    const mixes = [0.3, 0.4, 0.5, 0.6, 0.7];
+    const mix = mixes[Math.floor(Math.random() * mixes.length)];
+    const okC = await bApplyPresetContent(ck), okA = await bApplyPresetStyle('A', ak), okB = await bApplyPresetStyle('B', bk);
+    if (!okC || !okA || !okB) return;
+    bstate.mix = mix;
+    bel.mixRange.value = String(mix);
+    bUpdateMixUI();
+    toast('换一组：' + bstate.content.label + ' × A《' + bstate.styleA.label + '》/ B《' + bstate.styleB.label + '》');
+    bStartRun('shuffle');
+  }
+
+  function bReseed() {
+    bstate.seed = (Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0;
+    toast('混合重绘换了一种下笔顺序');
+    bStartRun('reseed');
+  }
+
+  function bLbCtx() {
+    const pctA = Math.round((1 - bstate.mix) * 100), pctB = 100 - pctA;
+    return {
+      stages: bstate.stages,
+      contentLabel: bstate.content ? bstate.content.label : '',
+      styleLabel: 'A《' + (bstate.styleA ? bstate.styleA.label : 'A') + '》' + pctA + '% + B《' + (bstate.styleB ? bstate.styleB.label : 'B') + '》' + pctB + '%'
+    };
+  }
+
+  function setupBlendAuto() {
+    const sec = document.getElementById('blend');
+    if (!sec) return;
+    const kick = function () {
+      if (bstate.runId === 0 && bstate.content && bstate.styleA && bstate.styleB) bStartRun('auto');
+    };
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(function (entries) {
+        if (entries.some(function (en) { return en.isIntersecting; })) { io.disconnect(); kick(); }
+      }, { rootMargin: '320px 0px' });
+      io.observe(sec);
+    } else {
+      setTimeout(kick, 1400);
+    }
+  }
+
+  function setupBlend() {
+    bel.contentSlot = $('#bContentSlot'); bel.contentInput = $('#bContentInput'); bel.contentThumb = $('#bContentThumb');
+    bel.contentFile = $('#bContentFile'); bel.contentHint = $('#bContentHint'); bel.contentPresets = $('#bContentPresets');
+    bel.style = {
+      A: { slot: $('#bStyleASlot'), input: $('#bStyleAInput'), thumb: $('#bStyleAThumb'), file: $('#bStyleAFile'), hint: $('#bStyleAHint'), presets: $('#bStyleAPresets') },
+      B: { slot: $('#bStyleBSlot'), input: $('#bStyleBInput'), thumb: $('#bStyleBThumb'), file: $('#bStyleBFile'), hint: $('#bStyleBHint'), presets: $('#bStyleBPresets') }
+    };
+    bel.mixRange = $('#bMixRange'); bel.mixOut = $('#bMixOut');
+    bel.strengthRange = $('#bStrengthRange'); bel.strengthOut = $('#bStrengthOut');
+    bel.layersRange = $('#bLayersRange'); bel.layersOut = $('#bLayersOut');
+    bel.runBtn = $('#bRunBtn'); bel.runBtnText = $('#bRunBtnText'); bel.shuffleBtn = $('#bShuffleBtn'); bel.reseedBtn = $('#bReseedBtn');
+    bel.paintCanvas = $('#bPaintCanvas'); bel.contentCanvas = $('#bContentCanvas');
+    bel.shell = $('#bCanvasShell'); bel.compareLayer = $('#bCompareLayer'); bel.compareLine = $('#bCompareLine');
+    bel.tagContent = $('#bTagContent'); bel.tagResult = $('#bTagResult'); bel.emptyVeil = $('#bEmptyVeil');
+    bel.stateLabel = $('#bStateLabel'); bel.stageMeta = $('#bStageMeta'); bel.stage = $('#bStage');
+    bel.progressFill = $('#bProgressFill'); bel.progressLabel = $('#bProgressLabel'); bel.progressPct = $('#bProgressPct');
+    bel.replayBtn = $('#bReplayBtn'); bel.downloadBtn = $('#bDownloadBtn');
+    bel.mStruct = $('#bMStruct'); bel.mStructBar = $('#bMStructBar'); bel.mStyle = $('#bMStyle'); bel.mStyleBar = $('#bMStyleBar');
+    bel.mStyleNote = $('#bMStyleNote'); bel.mStrokes = $('#bMStrokes'); bel.mLayers = $('#bMLayers'); bel.mTime = $('#bMTime'); bel.mSize = $('#bMSize');
+    bel.processTrack = $('#bProcessTrack');
+    bel.chips = $$('.ratio-chip', document.getElementById('blend'));
+
+    bBuildPresets();
+    bSetupControls();
+    bBindCompare();
+    bBindSlot(bel.contentSlot, bel.contentInput, 'content');
+    bBindSlot(bel.style.A.slot, bel.style.A.input, 'A');
+    bBindSlot(bel.style.B.slot, bel.style.B.input, 'B');
+    bel.runBtn.addEventListener('click', function () { bStartRun('button'); });
+    bel.shuffleBtn.addEventListener('click', function () { bShufflePair(); });
+    bel.reseedBtn.addEventListener('click', function () { bReseed(); });
+    bel.replayBtn.addEventListener('click', function () { bReplay(); });
+    bel.downloadBtn.addEventListener('click', function () { bDownload(); });
+    bel.processTrack.addEventListener('click', function (e) {
+      const chip = e.target.closest('.stage-chip');
+      if (!chip || chip.classList.contains('is-loading')) return;
+      openLightbox(+chip.dataset.i, bLbCtx());
+    });
+    bUpdateMixUI();
+
+    // 默认组合：云上雪山 × A《神奈川冲浪里》× B《星夜》，五五开；滚到附近再起笔
+    Promise.all([bApplyPresetContent('mountain'), bApplyPresetStyle('A', 'wave'), bApplyPresetStyle('B', 'starry')]).then(setupBlendAuto);
+  }
+
+  /* ------------------------------------------------------------------ *
    *  事件绑定与初始化
    * ------------------------------------------------------------------ */
   function cacheEls() {
@@ -973,6 +1625,7 @@
     buildPresets();
     renderStyleCards();
     setupControls();
+    setupBlend();
     bindEvents();
     setupReveal();
     setupNav();
